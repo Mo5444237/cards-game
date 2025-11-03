@@ -1,0 +1,18 @@
+# Node / Python
+node_modules/
+__pycache__/
+venv/
+
+# Env files
+.env
+.env.local
+.env.*
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+.idea/
+.DS_Store
