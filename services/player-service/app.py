@@ -80,23 +80,25 @@ def create_player():
         "updated_at": player.updated_at.isoformat() if player.updated_at else None
     }), 201
 
-@app.route('/players/<uuid>', methods=['GET'])
-def get_player(uuid):
+@app.route('/players/public/<uuid>', methods=['GET'])
+def get_player_public(uuid):
     player = Player.query.get(uuid)
     if not player:
         return jsonify({"error": "Player not found"}), 404
     return jsonify({
         "id": str(player.id),
-        "email": player.email,
         "display_name": player.display_name,
         "avatar_url": player.avatar_url,
         "country_code": player.country_code,
-        "created_at": player.created_at.isoformat() if player.created_at else None,
-        "updated_at": player.updated_at.isoformat() if player.updated_at else None
     }), 200
 
 @app.route('/players/me', methods=['GET'])
-def get_current_player():
+def get_player_protected():
+    # TODO authorization 
+    # ...
+
+    # TODO get current player
+    # ...
     
     current_player_uuid = None
     player = Player.query.get(current_player_uuid)
