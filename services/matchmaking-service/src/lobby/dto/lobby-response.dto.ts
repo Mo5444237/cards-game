@@ -47,8 +47,8 @@ export class MatchStartedDto {
   @IsUUID()
   matchId: string;
 
-  @IsEnum(['SUBSET_SELECTION', 'IN_PROGRESS', 'COMPLETED'])
-  state: string;
+  @IsEnum(['CREATED', 'SUBSET_SELECTION', 'IN_PROGRESS', 'COMPLETED'])
+  status: string;
 
   constructor(partial: Partial<MatchStartedDto>) {
     Object.assign(this, partial);

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LobbyStatus } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import {
   LobbyResponseDto,
   LobbyStatusDto,
@@ -275,10 +276,12 @@ export class LobbyService {
       idempotencyKey,
     );
 
+    // Generate new idempotency key for start match to avoid cache collision
+    const startIdempotencyKey = randomUUID();
     const matchResult = await this.engineClient.startMatch(
       matchId,
       traceId,
-      idempotencyKey,
+      startIdempotencyKey,
     );
 
     // Update lobby status to STARTED
@@ -293,7 +296,7 @@ export class LobbyService {
 
     return new MatchStartedDto({
       matchId: matchResult.matchId,
-      state: matchResult.state,
+      status: matchResult.status,
     });
   }
 
