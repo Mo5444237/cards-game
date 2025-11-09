@@ -1,0 +1,136 @@
+services:
+    # Engine Service & Database
+    engine-db:
+        image: postgres:16-alpine
+        container_name: engine-db
+        environment:
+            POSTGRES_USER: engine_user
+            POSTGRES_PASSWORD: engine_pass
+            POSTGRES_DB: engine_db
+        ports:
+            - "5433:5432"
+        volumes:
+            - engine_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U engine_user -d engine_db"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    engine-service:
+        build:
+            context: ./services/engine-service
+            dockerfile: Dockerfile
+            target: production
+        container_name: engine-service
+        ports:
+            - "3002:3002"
+        environment:
+            DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
+            PORT: 3002
+            NODE_ENV: development
+            # Mock mode flags
+            MOCK_CARDS: "true"
+            MOCK_HISTORY: "true"
+            MOCK_LEADERBOARD: "true"
+            # JWT
+            JWT_DEV_MODE: "true"
+            JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+            # Logging
+            LOG_LEVEL: debug
+        depends_on:
+            engine-db:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "--quiet",
+                    "--tries=1",
+                    "--spider",
+                    "http://localhost:3002/api/health",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
+            retries: 3
+
+    # Matchmaking Service & Database
+    matchmaking-db:
+        image: postgres:16-alpine
+        container_name: matchmaking-db
+        environment:
+            POSTGRES_USER: matchmaking_user
+            POSTGRES_PASSWORD: matchmaking_pass
+            POSTGRES_DB: matchmaking_db
+        ports:
+            - "5432:5432"
+        volumes:
+            - matchmaking_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U matchmaking_user -d matchmaking_db",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    matchmaking-service:
+        build:
+            context: ./services/matchmaking-service
+            dockerfile: Dockerfile
+            target: production
+        container_name: matchmaking-service
+        ports:
+            - "3001:3001"
+        environment:
+            DATABASE_URL: postgresql://matchmaking_user:matchmaking_pass@matchmaking-db:5432/matchmaking_db
+            PORT: 3001
+            NODE_ENV: development
+            # Engine Service Communication
+            ENGINE_INTERNAL_URL: http://engine-service:3002
+            # JWT
+            JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+            INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
+            # Logging
+            LOG_LEVEL: debug
+        depends_on:
+            matchmaking-db:
+                condition: service_healthy
+            engine-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "node",
+                    "-e",
+                    "require('http').get('http://localhost:3001/health/ready', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
+            retries: 3
+
+volumes:
+    engine_db_data:
+        driver: local
+    matchmaking_db_data:
+        driver: local
+
+networks:
+    cards-game-network:
+        driver: bridge

@@ -1,7 +1,7 @@
--- CreateEnum: Lobby status states
+-- CreateEnum
 CREATE TYPE "LobbyStatus" AS ENUM ('OPEN', 'FULL', 'STARTED', 'CANCELLED');
 
--- CreateTable: lobbies
+-- CreateTable
 CREATE TABLE "lobbies" (
     "id" UUID NOT NULL DEFAULT gen_random_uuid(),
     "owner_id" UUID NOT NULL,
@@ -12,11 +12,26 @@ CREATE TABLE "lobbies" (
     CONSTRAINT "lobbies_pkey" PRIMARY KEY ("id")
 );
 
--- CreateIndex: lobbies_owner_id_idx
+-- CreateTable
+CREATE TABLE "lobby_players" (
+    "lobby_id" UUID NOT NULL,
+    "player_id" UUID NOT NULL,
+    "joined_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "lobby_players_pkey" PRIMARY KEY ("lobby_id","player_id")
+);
+
+-- CreateIndex
 CREATE INDEX "lobbies_owner_id_idx" ON "lobbies"("owner_id");
 
--- CreateIndex: lobbies_status_idx
+-- CreateIndex
 CREATE INDEX "lobbies_status_idx" ON "lobbies"("status");
 
--- CreateIndex: lobbies_created_at_idx
+-- CreateIndex
 CREATE INDEX "lobbies_created_at_idx" ON "lobbies"("created_at");
+
+-- CreateIndex
+CREATE INDEX "lobby_players_player_id_idx" ON "lobby_players"("player_id");
+
+-- AddForeignKey
+ALTER TABLE "lobby_players" ADD CONSTRAINT "lobby_players_lobby_id_fkey" FOREIGN KEY ("lobby_id") REFERENCES "lobbies"("id") ON DELETE CASCADE ON UPDATE CASCADE;

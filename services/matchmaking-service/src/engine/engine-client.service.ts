@@ -12,11 +12,13 @@ interface CreateMatchRequest {
 
 interface CreateMatchResponse {
   matchId: string;
+  status: string;
 }
 
 interface StartMatchResponse {
   matchId: string;
-  state: string;
+  status: string;
+  currentTurn: number;
 }
 
 @Injectable()
@@ -32,7 +34,7 @@ export class EngineClientService {
   ) {
     this.engineUrl =
       this.configService.get<string>('ENGINE_INTERNAL_URL') ||
-      'http://engine-service:3000';
+      'http://engine-service:3002';
   }
 
   /**
@@ -100,12 +102,11 @@ export class EngineClientService {
       );
 
       this.logger.log(
-        `[${correlationId}] Match started: ${matchId}, state: ${response.data.state}`,
+        `[${correlationId}] Match started: ${matchId}, status: ${response.data.status}`,
       );
       return response.data;
     } catch (error) {
       this.handleError(error, 'start match', correlationId);
-      throw error; // TypeScript requirement
     }
   }
 
