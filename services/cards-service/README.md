@@ -2,6 +2,7 @@
 
 ## Structure
 
+```
 cards-game/
 ├── app/
 │   └── main.py
@@ -26,6 +27,7 @@ cards-game/
 ├── Dockerfile
 ├── README.md
 └── requirements.txt
+```
 
 ## How to launch the app ?
 
