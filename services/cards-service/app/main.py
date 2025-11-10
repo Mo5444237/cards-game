@@ -31,8 +31,6 @@ def list_cards(
     element: str | None = Query(None, regex="^(FIRE|WATER|EARTH)$"),
     powerMin: int | None = Query(None, ge=1, le=10),
     powerMax: int | None = Query(None, ge=1, le=10),
-    limit: int = Query(30, ge=1, le=100),
-    offset: int = Query(0, ge=0),
 ):
     if powerMin and powerMax and powerMin > powerMax:
         return JSONResponse(
