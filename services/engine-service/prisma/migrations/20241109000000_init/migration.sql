@@ -2,7 +2,7 @@
 CREATE TYPE "MatchStatus" AS ENUM ('CREATED', 'SUBSET_SELECTION', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED', 'FORFEITED');
 
 -- CreateEnum
-CREATE TYPE "TurnOutcome" AS ENUM ('PLAYER_A_WIN', 'PLAYER_B_WIN', 'TIE');
+CREATE TYPE "TurnOutcome" AS ENUM ('A_WINS', 'B_WINS', 'DRAW');
 
 -- CreateTable
 CREATE TABLE "matches" (

@@ -1,4 +1,26 @@
 services:
+    # Cards Service
+    cards-service:
+        build:
+            context: ./services/cards-service
+            dockerfile: Dockerfile
+        container_name: cards-service
+        ports:
+            - "3000:8000"
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    'python -c "import http.client; conn = http.client.HTTPConnection(''localhost'', 8000); conn.request(''GET'', ''/health''); r = conn.getresponse(); exit(0 if r.status == 200 else 1)"',
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 20s
+            retries: 3
+
     # Engine Service & Database
     engine-db:
         image: postgres:16-alpine
@@ -31,8 +53,9 @@ services:
             DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
             PORT: 3002
             NODE_ENV: development
-            # Mock mode flags
-            MOCK_CARDS: "true"
+            CARDS_BASE_URL: http://cards-service:8000
+            USE_MOCK_CARDS: "false"
+            # Mock mode flags for other services
             MOCK_HISTORY: "true"
             MOCK_LEADERBOARD: "true"
             # JWT
@@ -42,6 +65,8 @@ services:
             LOG_LEVEL: debug
         depends_on:
             engine-db:
+                condition: service_healthy
+            cards-service:
                 condition: service_healthy
         networks:
             - cards-game-network
@@ -118,7 +143,7 @@ services:
                     "CMD",
                     "node",
                     "-e",
-                    "require('http').get('http://localhost:3001/health/ready', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                    "require('http').get('http://localhost:3001/api/health/ready', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
                 ]
             interval: 30s
             timeout: 10s
