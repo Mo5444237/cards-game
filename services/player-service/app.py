@@ -5,8 +5,8 @@ import uuid
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
-
-app = Flask(__name__)
+import psycopg2
+from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 
 # PostgreSQL configuration via environment variables
 POSTGRES_USER = os.getenv('POSTGRES_USER', 'postgres')
@@ -15,12 +15,12 @@ POSTGRES_DB = os.getenv('POSTGRES_DB', 'players_db')
 POSTGRES_HOST = os.getenv('POSTGRES_HOST', 'localhost')
 POSTGRES_PORT = os.getenv('POSTGRES_PORT', '5432')
 
+app = Flask(__name__)
 
 app.config['SQLALCHEMY_DATABASE_URI'] = (
     f'postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
 )
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -53,102 +53,94 @@ class Player(db.Model):
 
         return '. '.join(validation_raport) if len(validation_raport) > 0 else None
     
+    def full_dict(self):
+        return {
+            "id": str(self.id),
+            "email": self.email,
+            "display_name": self.display_name,
+            "avatar_url": self.avatar_url,
+            "country_code": self.country_code,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None
+        }
 
-@app.route('/players', methods=['POST'])
-def create_player():
-    data = request.get_json()
-    player = Player(
-        email=data['email'].lower() if isinstance(data['email'], str) else None,
-        display_name=data['display_name'],
-        avatar_url=data.get('avatar_url'),
-        country_code=data.get('country_code').upper() if isinstance(data.get('country_code'), str) else None
-    )
+    def public_dict(self):
+        return {
+            "id": str(self.id),
+            "display_name": self.display_name,
+            "avatar_url": self.avatar_url,
+            "country_code": self.country_code,
+        }
 
-    validation_raport = player.validate()
-    if validation_raport:
-        return jsonify({"Validation error": validation_raport}), 422
+with app.app_context():
+    db.create_all()
 
-    db.session.add(player)
-    db.session.commit()
-    return jsonify({
-        "id": str(player.id),
-        "email": player.email,
-        "display_name": player.display_name,
-        "avatar_url": player.avatar_url,
-        "country_code": player.country_code,
-        "created_at": player.created_at.isoformat() if player.created_at else None,
-        "updated_at": player.updated_at.isoformat() if player.updated_at else None
-    }), 201
-
-@app.route('/players/public/<uuid>', methods=['GET'])
+@app.route('/players/<uuid>/public', methods=['GET'])
 def get_player_public(uuid):
     player = Player.query.get(uuid)
     if not player:
         return jsonify({"error": "Player not found"}), 404
-    return jsonify({
-        "id": str(player.id),
-        "display_name": player.display_name,
-        "avatar_url": player.avatar_url,
-        "country_code": player.country_code,
-    }), 200
+    return jsonify(player.public_dict()), 200
 
-@app.route('/players/me', methods=['GET'])
+def update_existing_player(uuid: uuid.UUID, data: dict):
+    existing_player = Player.query.get(uuid)
+    if existing_player:
+        existing_player.email = data['email'].lower() if isinstance(data['email'], str) else existing_player.email
+        existing_player.display_name = data['display_name']
+        existing_player.avatar_url = data.get('avatar_url', existing_player.avatar_url)
+        existing_player.country_code = data.get('country_code').upper() if isinstance(data.get('country_code'), str) else existing_player.country_code
+
+        validation_raport = existing_player.validate()
+        if validation_raport:
+            return jsonify({"Validation error": validation_raport}), 422
+
+        db.session.commit()
+        return jsonify(existing_player.full_dict()), 200
+    
+@app.route('/internal/on-user-created', methods=['POST'])
+def on_user_created():
+    data = request.get_json()
+
+    if 'id' in data.keys():
+        player_uuid = uuid.UUID(data['id'])
+        return update_existing_player(player_uuid, data)
+    else:
+        # Create new player
+        player = Player(
+            email=data['email'].lower(),
+            display_name=data['display_name'],
+            avatar_url=data.get('avatar_url'),
+            country_code=data.get('country_code').upper()
+        )
+
+        validation_raport = player.validate()
+        if validation_raport:
+            return jsonify({"Validation error": validation_raport}), 422
+
+        db.session.add(player)
+        db.session.commit()
+        return jsonify(player.full_dict()), 201
+
+@app.route('/players/me', methods=['GET', 'PATCH'])
 def get_player_protected():
+    data = request.get_json()
+
     # TODO authorization 
     # ...
 
     # TODO get current player
-    # ...
-    
     current_player_uuid = None
     player = Player.query.get(current_player_uuid)
 
     if not player:
         return jsonify({"error": "Player not found"}), 404
-    return jsonify({
-        "id": str(player.id),
-        "email": player.email,
-        "display_name": player.display_name,
-        "avatar_url": player.avatar_url,
-        "country_code": player.country_code,
-        "created_at": player.created_at.isoformat() if player.created_at else None,
-        "updated_at": player.updated_at.isoformat() if player.updated_at else None
-    }), 200
-
-@app.route('/players/<uuid>', methods=['PUT'])
-def update_player(uuid):
-    player = Player.query.get(uuid)
-    if not player:
-        return jsonify({"error": "Player not found"}), 404
-    data = request.get_json()
-    player.email = data.get('email', player.email).lower()
-    player.display_name = data.get('display_name', player.display_name)
-    player.avatar_url = data.get('avatar_url', player.avatar_url)
-    player.country_code = data.get('country_code', player.country_code).upper()
     
-    validation_raport = player.validate()
-    if validation_raport:
-        return jsonify({"Validation error": validation_raport}), 422
-
-    db.session.commit()
-    return jsonify({
-        "id": str(player.id),
-        "email": player.email,
-        "display_name": player.display_name,
-        "avatar_url": player.avatar_url,
-        "country_code": player.country_code,
-        "created_at": player.created_at.isoformat() if player.created_at else None,
-        "updated_at": player.updated_at.isoformat() if player.updated_at else None
-    }), 200
-
-@app.route('/players/<uuid>', methods=['DELETE'])
-def delete_player(uuid):
-    player = Player.query.get(uuid)
-    if not player:
-        return jsonify({"error": "Player not found"}), 404
-    db.session.delete(player)
-    db.session.commit()
-    return jsonify({"message": "Player deleted"}), 200
+    if request.method == 'GET':
+        return jsonify(player.full_dict()), 200
+    elif request.method == 'PATCH':
+        update_existing_player(current_player_uuid, data)
+    else:
+        raise ValueError("Unsupported method: " + request.method)
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)
