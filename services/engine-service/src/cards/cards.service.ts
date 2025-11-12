@@ -19,10 +19,9 @@ export class CardsService implements OnModuleInit {
       this.configService.get<string>('CARDS_BASE_URL') ||
       'http://cards-service:3000';
 
-    // Allow mock mode via environment variable
+    // Allow mock mode via environment variable only
     this.useMockCards =
-      this.configService.get<string>('USE_MOCK_CARDS') === 'true' ||
-      this.configService.get<string>('NODE_ENV') === 'development';
+      this.configService.get<string>('USE_MOCK_CARDS') === 'true';
   }
 
   async onModuleInit() {
@@ -41,12 +40,28 @@ export class CardsService implements OnModuleInit {
     try {
       this.logger.log('Loading cards catalog from Cards Service...');
       const response = await firstValueFrom(
-        this.httpService.get<{ cards: Card[] }>(`${this.cardsBaseUrl}/cards`, {
+        this.httpService.get<{
+          data: Array<{
+            id: string;
+            name: string;
+            element: string;
+            power: number;
+            imageUrl: string;
+            description: string;
+          }>;
+          meta: { total: number };
+        }>(`${this.cardsBaseUrl}/cards`, {
           timeout: 5000, // 5 second timeout
         }),
       );
 
-      this.cardsCache = response.data.cards || [];
+      // Transform cards service response to our Card interface
+      this.cardsCache = (response.data.data || []).map((card) => ({
+        id: card.id,
+        element: card.element as 'FIRE' | 'WATER' | 'EARTH',
+        power: card.power,
+      }));
+
       this.logger.log(
         `Loaded ${this.cardsCache.length} cards from Cards Service`,
       );

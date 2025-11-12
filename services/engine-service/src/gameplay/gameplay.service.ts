@@ -204,6 +204,14 @@ export class GameplayService {
 
         // Check if match is complete (10 turns played)
         if (match.currentTurn === 10) {
+          // Determine winner
+          const isDraw = newPlayerAScore === newPlayerBScore;
+          const winnerId = isDraw
+            ? null
+            : newPlayerAScore > newPlayerBScore
+              ? match.playerAId
+              : match.playerBId;
+
           // Finalize match
           await tx.match.update({
             where: { id: matchId },
@@ -211,6 +219,7 @@ export class GameplayService {
               status: MatchStatus.COMPLETED,
               scoreA: newPlayerAScore,
               scoreB: newPlayerBScore,
+              winnerId,
               nextPlayerId: null,
               currentTurn: 10,
             },
