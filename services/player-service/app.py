@@ -5,18 +5,15 @@ import uuid
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
-import psycopg2
-from psycopg2.extensions import ISOLATION_LEVEL_AUTOCOMMIT
 
-# PostgreSQL configuration via environment variables
 POSTGRES_USER = os.getenv('POSTGRES_USER', 'postgres')
 POSTGRES_PASSWORD = os.getenv('POSTGRES_PASSWORD', 'postgres')
 POSTGRES_DB = os.getenv('POSTGRES_DB', 'players_db')
 POSTGRES_HOST = os.getenv('POSTGRES_HOST', 'localhost')
 POSTGRES_PORT = os.getenv('POSTGRES_PORT', '5432')
 
-app = Flask(__name__)
 
+app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = (
     f'postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
 )
@@ -24,6 +21,10 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
+
+
+with app.app_context():
+    db.create_all()
 
 
 class Player(db.Model):
@@ -71,9 +72,6 @@ class Player(db.Model):
             "avatar_url": self.avatar_url,
             "country_code": self.country_code,
         }
-
-with app.app_context():
-    db.create_all()
 
 @app.route('/players/<uuid>/public', methods=['GET'])
 def get_player_public(uuid):
