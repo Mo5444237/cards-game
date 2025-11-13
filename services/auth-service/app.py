@@ -6,28 +6,23 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
 from hashlib import sha256
+from sqlalchemy import text
 
-app = Flask(__name__)
-
-# PostgreSQL configuration via environment variables
-POSTGRES_USER = os.getenv('POSTGRES_USER', 'postgres')
-POSTGRES_PASSWORD = os.getenv('POSTGRES_PASSWORD', 'postgres')
-POSTGRES_DB = os.getenv('POSTGRES_DB', 'players_db')
-POSTGRES_HOST = os.getenv('POSTGRES_HOST', 'localhost')
-POSTGRES_PORT = os.getenv('POSTGRES_PORT', '5432')
-
-PASSWORD_SALT = bytes(os.getenv('PASSWORD_SALT', ''))
-
+DATABASE_URL = os.getenv('DATABASE_URL')
+PASSWORD_SALT = bytes(os.getenv('PASSWORD_SALT', 'passwordsalt'), 'utf-8')
 TOKEN_EXPIRATION_TIME = 900 # in seconds
 
-app.config['SQLALCHEMY_DATABASE_URI'] = (
-    f'postgresql://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}'
-)
+app = Flask(__name__)
+app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URL
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
+
+
+with app.app_context():
+    db.create_all()
+
 
 class User(db.Model):
     __tablename__ = 'user'
@@ -110,7 +105,7 @@ def token():
         "accessToken": JWT,
         "tokenType": "Bearer",
         "expiresIn": TOKEN_EXPIRATION_TIME,
-        "refreshToken": opaque"
+        "refreshToken": opaque
     }), 201
 
 @app.route('/auth/refresh', methods=['POST'])
@@ -134,10 +129,16 @@ def refresh():
         "accessToken": JWT,
         "tokenType": "Bearer",
         "expiresIn": TOKEN_EXPIRATION_TIME,
-        "refreshToken": opaque"
+        "refreshToken": opaque
     }), 201
 
-
+@app.route("/api/health", methods=["GET"])
+def health():
+    try:
+        db.session.execute(text("SELECT 1"))
+        return jsonify({"status": "ok", "database": "connected"}), 200
+    except Exception as e:
+        return jsonify({"status": "error", "database": str(e)}), 500
 
 if __name__ == '__main__':
     app.run(debug=True, host='0.0.0.0', port=5000)

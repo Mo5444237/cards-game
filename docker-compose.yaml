@@ -1,36 +1,112 @@
 services:
   player-db:
-    image: postgres:18
+    image: postgres:16-alpine
     container_name: player-db
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: pass
-      POSTGRES_DB: player_db
-    volumes:
-      - postgres_data:/var/lib/postgresql
+        POSTGRES_USER: player_user
+        POSTGRES_PASSWORD: player_pass
+        POSTGRES_DB: player_db
     ports:
-      - "5432:5432"
+        - "5434:5432"
+    volumes:
+        - player_db_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U user -d player_db"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
+        test:
+            [
+                "CMD-SHELL",
+                "pg_isready -U player_user -d player_db",
+            ]
+        interval: 10s
+        timeout: 5s
+        retries: 5
 
   player-service:
-    build: ./services/player-service
+    build:
+        context: ./services/player-service
+        dockerfile: Dockerfile
     container_name: player-service
-    depends_on:
-      player-db:
-        condition: service_healthy
-    environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: pass
-      POSTGRES_DB: player_db
-      POSTGRES_HOST: player-db
-      POSTGRES_PORT: 5432
     ports:
-      - "5000:5000"
+        - "3004:5000"
+    environment:
+        DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
+        PORT: 5000
+        NODE_ENV: development
+        JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+        INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
+        LOG_LEVEL: debug
+    depends_on:
+        player-db:
+            condition: service_healthy
+        auth-service:
+            condition: service_started
+    restart: unless-stopped
+    healthcheck:
+        test:
+            [
+                "CMD",
+                "node",
+                "-e",
+                "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+            ]
+        interval: 30s
+        timeout: 10s
+        start_period: 40s
+        retries: 3
+
+  auth-db:
+        image: postgres:16-alpine
+        container_name: auth-db
+        environment:
+            POSTGRES_USER: auth_user
+            POSTGRES_PASSWORD: auth_pass
+            POSTGRES_DB: auth_db
+        ports:
+            - "5435:5432"
+        volumes:
+            - auth_db_data:/var/lib/postgresql/data
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U auth_user -d auth_db",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+  auth-service:
+    build:
+        context: ./services/auth-service
+        dockerfile: Dockerfile
+    container_name: auth-service
+    ports:
+        - "3005:5000"
+    environment:
+        DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
+        PORT: 5000
+        NODE_ENV: development
+        JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+        INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
+        LOG_LEVEL: debug
+    depends_on:
+        auth-db:
+            condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+        test:
+            [
+                "CMD",
+                "node",
+                "-e",
+                "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+            ]
+        interval: 30s
+        timeout: 10s
+        start_period: 40s
+        retries: 3
 
 volumes:
-  postgres_data:
+    player_db_data:
+        driver: local
+    auth_db_data:
+        driver: local
