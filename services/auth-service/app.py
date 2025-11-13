@@ -11,26 +11,19 @@ from sqlalchemy import text, ForeignKey
 import jwt
 
 def get_secret(secret_name, default=None):
-    """
-    Pobiera sekret z pliku Docker Secret LUB ze zmiennej środowiskowej.
-    """
     secret_path = os.path.join('/run/secrets/', secret_name)
     
-    # 1. Spróbuj odczytać z pliku (metoda Docker Secrets)
     if os.path.exists(secret_path):
         try:
             with open(secret_path, 'r') as file:
                 return file.read().strip()
         except IOError as e:
-            print(f"Błąd odczytu sekretu z pliku {secret_path}: {e}")
-            # Przechodzimy dalej, aby spróbować zmiennej środowiskowej
+            print(f"Could not read secret from file {secret_path}: {e}")
             
-    # 2. Jeśli plik nie istnieje lub był błąd, spróbuj ze zmiennej środowiskowej
-    secret_env = os.environ.get(secret_name.upper()) # np. auth-secret-key -> AUTH-SECRET-KEY
+    secret_env = os.environ.get(secret_name.upper())
     if secret_env:
         return secret_env
         
-    # 3. Jeśli obie metody zawiodą, zwróć wartość domyślną (jeśli podano)
     return default
 
 PASSWORD_SALT = bytes(get_secret('password-salt'), 'utf-8')
