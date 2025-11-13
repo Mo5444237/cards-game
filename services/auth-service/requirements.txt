@@ -3,3 +3,5 @@ SQLAlchemy
 psycopg2-binary
 Flask-Migrate
 pycountry
+PyJWT
+requests

@@ -7,18 +7,13 @@ from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
 from sqlalchemy import text
 
-DATABASE_URL = os.getenv('DATABASE_URL')
 
 app = Flask(__name__)
-app.config['SQLALCHEMY_DATABASE_URI'] = DATABASE_URL
+app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
-
-
-with app.app_context():
-    db.create_all()
 
 
 class Player(db.Model):
@@ -40,11 +35,11 @@ class Player(db.Model):
         if not Validator.validate_string(self.display_name, 2, 50):
             validation_raport.append("Name must be between 2 and 50 characters.")
 
-        if not Validator.validate_country_code(self.country_code):
+        if self.country_code and not Validator.validate_country_code(self.country_code):
             validation_raport.append("Invalid country code.")
 
         if self.avatar_url and not Validator.validate_url(self.avatar_url):
-            validation_raport.append("Avatar URL must start with http:// or https://")
+            validation_raport.append("Invalid Avatar URL. Make sure it starts with http:// or https://")
 
         return '. '.join(validation_raport) if len(validation_raport) > 0 else None
     
@@ -93,16 +88,33 @@ def update_existing_player(uuid: uuid.UUID, data: dict):
 def on_user_created():
     data = request.get_json()
 
-    if 'id' in data.keys():
-        player_uuid = uuid.UUID(data['id'])
-        return update_existing_player(player_uuid, data)
+    player_id = data.get('user_id')
+    if not player_id:
+        return jsonify({"error": "Missing User Id."}), 400
+
+    player_id = uuid.UUID(player_id)
+
+    if Player.query.get(player_id):        
+        return update_existing_player(player_id, data)
     else:
-        # Create new player
+        email = data.get('email')
+        if not email:
+            return jsonify({"error": "Email is required to create a player."}), 400
+        email = email.lower()
+
+        display_name = data.get('display_name')
+
+        avatar_url = data.get('avatar_url', None)
+        country_code = data.get('country_code', None)
+        if country_code:
+            country_code = country_code.upper()
+        
         player = Player(
-            email=data['email'].lower(),
-            display_name=data['display_name'],
-            avatar_url=data.get('avatar_url'),
-            country_code=data.get('country_code').upper()
+            id=player_id,
+            email=email,
+            display_name=display_name,
+            avatar_url=avatar_url,
+            country_code=country_code
         )
 
         validation_raport = player.validate()
@@ -142,5 +154,6 @@ def health():
     except Exception as e:
         return jsonify({"status": "error", "database": str(e)}), 500
     
-if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+
+with app.app_context():
+    db.create_all()

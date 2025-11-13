@@ -38,20 +38,20 @@ services:
         player-db:
             condition: service_healthy
         auth-service:
-            condition: service_started
+            condition: service_healthy
     restart: unless-stopped
     healthcheck:
         test:
             [
-                "CMD",
-                "node",
-                "-e",
-                "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                "CMD", 
+                "python", 
+                "-c", 
+                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health').getcode() == 200"
             ]
-        interval: 30s
-        timeout: 10s
-        start_period: 40s
+        interval: 10s     
+        timeout: 5s
         retries: 3
+        start_period: 20s
 
   auth-db:
         image: postgres:16-alpine
@@ -88,6 +88,9 @@ services:
         JWT_PUBLIC_KEY_PATH: ./keys/public.pem
         INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
         LOG_LEVEL: debug
+    secrets:
+        - auth-secret-key
+        - password-salt
     depends_on:
         auth-db:
             condition: service_healthy
@@ -95,18 +98,24 @@ services:
     healthcheck:
         test:
             [
-                "CMD",
-                "node",
-                "-e",
-                "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                "CMD", 
+                "python", 
+                "-c", 
+                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health').getcode() == 200"
             ]
-        interval: 30s
-        timeout: 10s
-        start_period: 40s
+        interval: 10s     
+        timeout: 5s
         retries: 3
+        start_period: 20s
 
 volumes:
     player_db_data:
         driver: local
     auth_db_data:
         driver: local
+
+secrets:
+    auth-secret-key:
+        file: "./secrets/auth_secret_key.txt"
+    password-salt:
+        file: "./secrets/password_salt.txt"
