@@ -94,8 +94,8 @@ def register():
     data = request.get_json()
 
     user = User(
-        email=data['email'],
-        password_hash=data['password_hash']
+        email=data.get('email'),
+        password_hash=data.get('password_hash')
     )
 
     validation_raport = user.validate()
@@ -131,15 +131,20 @@ def register():
 def token():
     data = request.get_json()
 
-    email = data['email']
-    password_hash = data['password_hash']
+    email = data.get('email')
+    password_hash = data.get('password_hash')
 
     if not email or not password_hash:
         return jsonify({"error": "Invalid input."}), 422
     
-    # TODO check if user exists and password is correct
-    if False:
+    user = User.query.filter_by(email=email).first()
+    if not user:
         return jsonify({"error": "Invalid credentials."}), 401
+    
+    password_hash_with_salt = sha256(bytes(password_hash, 'utf-8') + PASSWORD_SALT).hexdigest()
+    if user.password_hash != password_hash_with_salt:
+        return jsonify({"error": "Invalid credentials."}), 401
+    
     # TODO issue a token for given user
     JWT = None
     opaque = None
@@ -155,7 +160,7 @@ def token():
 def refresh():
     data = request.get_json()
 
-    refreshToken = data['refreshToken']
+    refreshToken = data.get('refreshToken')
 
     if not refreshToken:
         return jsonify("Input error:", "Invalid credentials"), 422
