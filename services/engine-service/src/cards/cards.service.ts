@@ -16,8 +16,8 @@ export class CardsService implements OnModuleInit {
     private readonly configService: ConfigService,
   ) {
     this.cardsBaseUrl =
-      this.configService.get<string>('CARDS_BASE_URL') ||
-      'http://cards-service:3000';
+      this.configService.get<string>('CARDS_SERVICE_URL') ||
+      'http://cards-service:8000';
 
     // Allow mock mode via environment variable only
     this.useMockCards =

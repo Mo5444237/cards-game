@@ -33,8 +33,8 @@ export class EngineClientService {
     private readonly configService: ConfigService,
   ) {
     this.engineUrl =
-      this.configService.get<string>('ENGINE_INTERNAL_URL') ||
-      'http://engine-service:3002';
+      this.configService.get<string>('ENGINE_SERVICE_URL') ||
+      'http://engine-service:3002/api';
   }
 
   /**
@@ -46,7 +46,7 @@ export class EngineClientService {
     correlationId?: string,
     idempotencyKey?: string,
   ): Promise<string> {
-    const url = `${this.engineUrl}/api/matches`;
+    const url = `${this.engineUrl}/matches`;
     const payload: CreateMatchRequest = { playerAId, playerBId };
 
     this.logger.log(
@@ -82,7 +82,7 @@ export class EngineClientService {
     correlationId?: string,
     idempotencyKey?: string,
   ): Promise<StartMatchResponse> {
-    const url = `${this.engineUrl}/api/matches/${matchId}/start`;
+    const url = `${this.engineUrl}/matches/${matchId}/start`;
 
     this.logger.log(`[${correlationId}] Starting match: ${matchId}`);
 
