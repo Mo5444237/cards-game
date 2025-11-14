@@ -238,7 +238,7 @@ def refresh():
     if not user_session or user_session.expires_at < datetime.now(timezone.utc):
         return jsonify({"error": "Invalid credentials"}), 401
    
-    JWT, issued_at, expires_at = create_token('auth-service', 'auth-service', str(user_session.user_id))
+    JWT, issued_at, expires_at = create_token(AUTH_SERVICE_NAME, PLAYER_SERVICE_NAME, str(user_session.user_id))
     opaque = uuid.uuid4()
 
     user_session.refresh_token_hash = str(sha256(bytes(str(opaque), 'utf-8')).hexdigest())
