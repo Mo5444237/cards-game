@@ -86,7 +86,6 @@ services:
         - auth-key
         - auth-cert
         - player-cert
-        - password-salt
         - jwt-public
         - jwt-private
     depends_on:
@@ -115,8 +114,6 @@ secrets:
         file: "./services/player-service/key.pem"
     player-cert:
         file: "./services/player-service/cert.pem"
-    password-salt:
-        file: "./secrets/password_salt.txt"
     jwt-public:
         file: "./services/auth-service/jwt-public.pem"    
     jwt-private:

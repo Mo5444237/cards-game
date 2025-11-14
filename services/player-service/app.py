@@ -97,10 +97,16 @@ class Player(db.Model):
 def update_existing_player(uuid: uuid.UUID, data: dict):
     existing_player = Player.query.get(uuid)
     if existing_player:
-        existing_player.email = data['email'].lower() if isinstance(data['email'], str) else existing_player.email
-        existing_player.display_name = data['displayName']
-        existing_player.avatar_url = data.get('avatarUrl', existing_player.avatar_url)
-        existing_player.country_code = data.get('countryCode').upper() if isinstance(data.get('countryCode'), str) else existing_player.country_code
+        input_email = data.get('email')
+        if input_email and isinstance(input_email, str):
+            existing_player.email = input_email.lower()
+
+        existing_player.display_name = data.get('displayName', existing_player.display_name)  
+        existing_player.avatar_url = data.get('avatarUrl', existing_player.avatar_url) 
+
+        input_country_code = data.get('countryCode')
+        if input_country_code and isinstance(input_country_code, str):
+            existing_player.country_code = input_country_code.upper()
 
         validation_raport = existing_player.validate()
         if validation_raport:

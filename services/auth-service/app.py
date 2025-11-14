@@ -12,6 +12,7 @@ import jwt
 from jwt.utils import base64url_encode
 from cryptography.hazmat.primitives import serialization
 from datetime import datetime, timezone, timedelta, date
+from argon2 import PasswordHasher
 
 def get_secret(secret_name, default=None):
     secret_path = get_secret_path(secret_name)
@@ -57,7 +58,7 @@ def get_jwks_key():
 AUTH_SERVICE_NAME = 'auth-service'
 PLAYER_SERVICE_NAME = 'player-service' 
 
-PASSWORD_SALT = bytes(get_secret('password-salt'), 'utf-8')
+MIN_PASSWORD_LENGTH = 8
 TOKEN_EXPIRATION_TIME = 900 # in seconds
 
 PLAYER_SERVICE_URL = os.getenv('PLAYER_SERVICE_URL', 'https://player-service:5000')
@@ -73,6 +74,8 @@ JWT_PUBLIC_KEY = get_secret('jwt-public')
 
 JWKS_KEY = get_jwks_key()
 
+password_hasher = PasswordHasher()
+
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -85,6 +88,7 @@ class User(db.Model):
     password_hash = db.Column(db.Text, nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
     updated_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now(), onupdate=db.func.now())
+    password = None
 
     sessions = db.relationship(
         'UserSession',
@@ -99,14 +103,15 @@ class User(db.Model):
         if not Validator.validate_email(self.email):
             validation_raport.append("Invalid email format.")
         
-        if not Validator.validate_string(self.password_hash, 64):
-            validation_raport.append(f"Invalid password hash: {self.password_hash} (length: {len(self.password_hash)})")
+        if not Validator.validate_string_min_length(self.password, MIN_PASSWORD_LENGTH):
+            validation_raport.append(f"Invalid password length. Must be at least {MIN_PASSWORD_LENGTH} characters.")
 
         return '. '.join(validation_raport) if len(validation_raport) > 0 else None
     
-    def apply_salt(self):
-        self.password_hash = add_salt_to_password(self.password_hash)
-
+    def hash_password(self):
+        self.password_hash = password_hasher.hash(self.password)
+        self.password = None
+    
 class UserSession(db.Model):
     __tablename__ = 'user_session'
     id = db.Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -114,9 +119,6 @@ class UserSession(db.Model):
     refresh_token_hash = db.Column(db.Text, nullable=False)
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
-
-def add_salt_to_password(password: str) -> str:
-    return sha256(bytes(password, 'utf-8') + PASSWORD_SALT).hexdigest()
 
 def is_email_already_registered(email: str) -> bool:
     existing_user = User.query.filter_by(email=email).first()
@@ -162,11 +164,11 @@ def register():
 
     user = User(
         email=data.get('email'),
-        password_hash=data.get('password')
+        password=data.get('password')
     )    
-    user.apply_salt()
-
     validation_raport = user.validate()
+    user.hash_password()
+
     if validation_raport:
         return jsonify({"Validation error": validation_raport}), 422
 
@@ -198,10 +200,12 @@ def token():
     if not user:
         return jsonify({"error": "Invalid credentials."}), 401
     
-    if user.password_hash != add_salt_to_password(password):
+    try:
+        password_hasher.verify(user.password_hash, password)
+    except:
         return jsonify({"error": "Invalid credentials."}), 401
     
-    JWT, issued_at, expires_at = create_token(AUTH_SERVICE_NAME, PLAYER_SERVICE_NAME, str(user.id))
+    jwt, issued_at, expires_at = create_token(AUTH_SERVICE_NAME, PLAYER_SERVICE_NAME, str(user.id))
     opaque = uuid.uuid4()
 
     user_session = UserSession(
@@ -214,7 +218,7 @@ def token():
     db.session.commit()
 
     return jsonify({
-        "accessToken": JWT,
+        "accessToken": jwt,
         "tokenType": "Bearer",
         "expiresIn": TOKEN_EXPIRATION_TIME,
         "refreshToken": opaque

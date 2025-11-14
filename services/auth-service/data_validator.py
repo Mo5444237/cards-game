@@ -1,7 +1,5 @@
 
 import re 
-import pycountry
-from urllib.parse import urlparse
 
 class Validator:
     @staticmethod
@@ -15,10 +13,13 @@ class Validator:
             return False
 
     @staticmethod
-    def validate_string(value: str, exact_length: int) -> bool:
+    def validate_string_min_length(value: str, min_length: int) -> bool:
+        if min_length < 0:
+            raise ValueError("Invalid length boundaries.")
+        
         if not value:
             return False
         try:
-            return len(value) == exact_length
+            return min_length <= len(value)
         except:
             return False
