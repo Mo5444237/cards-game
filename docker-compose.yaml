@@ -83,7 +83,6 @@ services:
             test:
                 [
                     "CMD-SHELL",
-                    "pg_isready -U auth_user -d auth_db",
                     'python -c "import http.client; conn = http.client.HTTPConnection(''localhost'', 8000); conn.request(''GET'', ''/health''); r = conn.getresponse(); exit(0 if r.status == 200 else 1)"',
                 ]
             interval: 30s
@@ -155,7 +154,7 @@ services:
             timeout: 10s
             start_period: 40s
             retries: 3
-
+    
     # Matchmaking Service & Database
     matchmaking-db:
         image: postgres:16-alpine
@@ -218,7 +217,7 @@ services:
             timeout: 10s
             start_period: 40s
             retries: 3
-
+    
     # Auth Service & Database
     auth-db:
         image: postgres:16-alpine
