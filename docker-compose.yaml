@@ -31,8 +31,6 @@ services:
         DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
         PORT: 5000
         NODE_ENV: development
-        JWT_PUBLIC_KEY_PATH: ./keys/public.pem
-        INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
         LOG_LEVEL: debug
     secrets:
         - player-key
@@ -83,14 +81,14 @@ services:
         DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
         PORT: 5000
         NODE_ENV: development
-        JWT_PUBLIC_KEY_PATH: ./keys/public.pem
-        INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
         LOG_LEVEL: debug
     secrets:
         - auth-key
         - auth-cert
         - player-cert
         - password-salt
+        - jwt-public
+        - jwt-private
     depends_on:
         auth-db:
             condition: service_healthy
@@ -119,3 +117,7 @@ secrets:
         file: "./services/player-service/cert.pem"
     password-salt:
         file: "./secrets/password_salt.txt"
+    jwt-public:
+        file: "./services/auth-service/jwt-public.pem"    
+    jwt-private:
+        file: "./secrets/jwt-private.pem"

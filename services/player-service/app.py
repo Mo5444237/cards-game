@@ -1,3 +1,4 @@
+import ssl
 from flask import Flask, jsonify, request
 from flask_migrate import Migrate
 import os
@@ -6,6 +7,7 @@ from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
 from sqlalchemy import text
+import jwt
 
 def get_secret(secret_name, default=None):
     secret_path = get_secret_path(secret_name)
@@ -26,11 +28,21 @@ def get_secret(secret_name, default=None):
 def get_secret_path(secret_name):
     return os.path.join('/run/secrets/', secret_name)
 
+def get_jwks_client():
+    jwks_url = AUTH_SERVICE_URL + "/auth/.well-known/jwks.json"
+    ssl_context = ssl.create_default_context(cafile=AUTH_SERVICE_CERT)
+    return jwt.PyJWKClient(jwks_url, ssl_context=ssl_context)
+
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = get_secret('player-key')
+
 AUTH_SERVICE_CERT = get_secret_path('auth-cert')
+AUTH_SERVICE_URL = os.getenv('AUTH_SERVICE_URL', 'https://auth-service:5000')
+AUDIENCE = 'player-service'
+JWKS_CLIENT = get_jwks_client()
+
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -82,13 +94,6 @@ class Player(db.Model):
             "countryCode": self.country_code,
         }
 
-@app.route('/players/<uuid>/public', methods=['GET'])
-def get_player_public(uuid):
-    player = Player.query.get(uuid)
-    if not player:
-        return jsonify({"error": "Player not found"}), 404
-    return jsonify(player.public_dict()), 200
-
 def update_existing_player(uuid: uuid.UUID, data: dict):
     existing_player = Player.query.get(uuid)
     if existing_player:
@@ -103,7 +108,34 @@ def update_existing_player(uuid: uuid.UUID, data: dict):
 
         db.session.commit()
         return jsonify(existing_player.full_dict()), 200
-    
+
+def validate_token(token: str):
+    try:
+        decoded_token = decode_jwt(token)
+        return decoded_token, None
+    except jwt.ExpiredSignatureError:
+        return None, "Token has expired."
+    except jwt.InvalidTokenError as e:
+        return None, f"Invalid token: {str(e)}"
+
+def decode_jwt(token: str) -> dict:  
+    signing_key = JWKS_CLIENT.get_signing_key_from_jwt(token)
+    decoded = jwt.decode(
+        token,
+        signing_key.key, 
+        algorithms=["RS256"],
+        audience=AUDIENCE,
+        options={"verify_exp": True}
+    )
+    return decoded 
+
+@app.route('/players/<uuid>/public', methods=['GET'])
+def get_player_public(uuid):
+    player = Player.query.get(uuid)
+    if not player:
+        return jsonify({"error": "Player not found"}), 404
+    return jsonify(player.public_dict()), 200
+ 
 @app.route('/internal/on-user-created', methods=['POST'])
 def on_user_created():
     data = request.get_json()
@@ -147,23 +179,16 @@ def on_user_created():
 
 @app.route('/players/me', methods=['GET', 'PATCH'])
 def get_player_protected():
-    data = request.get_json()
-
     header_auth = request.headers.get('Authorization', None)
     if not header_auth or not header_auth.startswith('Bearer '):
         return jsonify({"error": "Missing or invalid Authorization header"}), 401
 
     token = header_auth.split(' ')[1]
-    validated_token, err_msg = validate_token(token, AUTH_SERVICE_CERT)
+    validated_token, err_msg = validate_token(token)
     if err_msg:
         return jsonify({"error": err_msg}), 401
-    
-    
-    # TODO authorization 
-    # ...
 
-    # TODO get current player
-    current_player_uuid = None
+    current_player_uuid = uuid.UUID(validated_token["sub"])
     player = Player.query.get(current_player_uuid)
 
     if not player:
@@ -172,6 +197,7 @@ def get_player_protected():
     if request.method == 'GET':
         return jsonify(player.full_dict()), 200
     elif request.method == 'PATCH':
+        data = request.get_json()
         return update_existing_player(current_player_uuid, data)
     else:
         raise ValueError("Unsupported method: " + request.method)

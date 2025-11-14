@@ -19,3 +19,5 @@ logs/
 
 # Secrets
 secrets/
+*.pem
+*.key

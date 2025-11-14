@@ -9,7 +9,9 @@ from data_validator import Validator
 from hashlib import sha256
 from sqlalchemy import text, ForeignKey
 import jwt
-from datetime import datetime, timezone, timedelta
+from jwt.utils import base64url_encode
+from cryptography.hazmat.primitives import serialization
+from datetime import datetime, timezone, timedelta, date
 
 def get_secret(secret_name, default=None):
     secret_path = get_secret_path(secret_name)
@@ -30,6 +32,31 @@ def get_secret(secret_name, default=None):
 def get_secret_path(secret_name):
     return os.path.join('/run/secrets/', secret_name)
 
+def get_jwks_key():
+    public_key = serialization.load_pem_public_key(JWT_PUBLIC_KEY.encode('utf-8'))
+
+    public_numbers = public_key.public_numbers()
+
+    def int_to_base64url(num: int) -> str:
+        byte_length = (num.bit_length() + 7) // 8
+        data = num.to_bytes(byte_length, "big")
+        return base64url_encode(data).decode("ascii")
+
+    n_b64 = int_to_base64url(public_numbers.n)
+    e_b64 = int_to_base64url(public_numbers.e)
+
+    return {
+        "kid": date.today().isoformat(),
+        "kty": "RSA",
+        "use": "sig",
+        "alg": "RS256",
+        "n": n_b64,
+        "e": e_b64,
+    }
+
+AUTH_SERVICE_NAME = 'auth-service'
+PLAYER_SERVICE_NAME = 'player-service' 
+
 PASSWORD_SALT = bytes(get_secret('password-salt'), 'utf-8')
 TOKEN_EXPIRATION_TIME = 900 # in seconds
 
@@ -40,6 +67,11 @@ app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 app.config['SECRET_KEY'] = get_secret('auth-key')
+
+JWT_PRIVATE_KEY = get_secret('jwt-private')
+JWT_PUBLIC_KEY = get_secret('jwt-public')
+
+JWKS_KEY = get_jwks_key()
 
 
 db = SQLAlchemy(app)
@@ -100,16 +132,29 @@ def create_token(issuer: str, aud: str, user_id: str) -> str:
         "iat": issued_at,
         "exp": expires_at
     }
-    return jwt.encode(payload, app.config['SECRET_KEY'], algorithm="RS256"), issued_at, expires_at
 
-def verify_token(token: str):
-    try:
-        payload = jwt.decode(token, app.config['SECRET_KEY'], algorithms=["RS256"])
-        return payload, "OK"
-    except jwt.ExpiredSignatureError:
-        return None, "Token has expired"
-    except jwt.InvalidTokenError:
-        return None, "Invalid token"
+    kid = date.today().isoformat()
+    headers = {"kid": kid}
+
+    return jwt.encode(payload, JWT_PRIVATE_KEY, algorithm="RS256", headers=headers), issued_at, expires_at
+
+def notify_player_service(user_id, email, display_name, max_attempts=2):
+    for attempt in range(1, max_attempts+1):       
+        internal_post_request = requests.post(
+            f'{PLAYER_SERVICE_URL}/internal/on-user-created',
+            json={
+                "userId": str(user_id),
+                "email": email,
+                "displayName": display_name
+            },
+            verify=PLAYER_SERVICE_CERT
+        )
+        try:
+            internal_post_request.raise_for_status()
+        except requests.exceptions.RequestException as e:
+            if attempt >= max_attempts:
+                return jsonify({"error": "Failed to notify player service", "details": str(e)}), 500
+    return None
 
 @app.route('/auth/register', methods=['POST'])
 def register():
@@ -131,19 +176,9 @@ def register():
     db.session.add(user)
     db.session.commit()
 
-    internal_post_request = requests.post(
-        f'{PLAYER_SERVICE_URL}/internal/on-user-created',
-        json={
-            "userId": str(user.id),
-            "email": user.email,
-            "displayName": data.get('displayName')
-        },
-        verify=PLAYER_SERVICE_CERT
-    )
-    try:
-        internal_post_request.raise_for_status()
-    except requests.exceptions.RequestException as e:
-        return jsonify({"error": "Failed to notify player service", "details": str(e)}), 500
+    error = notify_player_service(user.id, user.email, data.get('displayName'))
+    if error:
+        return error
 
     return jsonify({
         "id": str(user.id),
@@ -166,7 +201,7 @@ def token():
     if user.password_hash != add_salt_to_password(password):
         return jsonify({"error": "Invalid credentials."}), 401
     
-    JWT, issued_at, expires_at = create_token('auth-service', 'auth-service', str(user.id))
+    JWT, issued_at, expires_at = create_token(AUTH_SERVICE_NAME, PLAYER_SERVICE_NAME, str(user.id))
     opaque = uuid.uuid4()
 
     user_session = UserSession(
@@ -234,24 +269,11 @@ def logout():
     return '', 204
 
 @app.route('/auth/.well-known/jwks.json', methods=['GET'])
-def jwks():
-    with open(os.getenv('JWT_PUBLIC_KEY_PATH'), 'r') as public_key_file:
-        public_key = public_key_file.read()
+def jwks():  
+    if not JWKS_KEY:
+        return jsonify({"error": "JWKS key not available"}), 500
     
-    public_numbers = jwt.algorithms.RSAAlgorithm.from_jwk(jwt.algorithms.RSAAlgorithm.to_jwk(jwt.algorithms.RSAAlgorithm.from_pem(bytes(public_key, 'utf-8'))))
-    e = public_numbers.e
-    n = public_numbers.n
-
-    jwk = {
-        "kty": "RSA",
-        "kid": "auth-service-key",
-        "use": "sig",
-        "alg": "RS256",
-        "n": jwt.utils.base64url_encode(jwt.utils.long_to_bytes(n)).decode('utf-8'),
-        "e": jwt.utils.base64url_encode(jwt.utils.long_to_bytes(e)).decode('utf-8')
-    }
-
-    return jsonify({"keys": [jwk]}), 200
+    return jsonify({"keys": [JWKS_KEY]}), 200
 
 @app.route("/api/health", methods=["GET"])
 def health():
