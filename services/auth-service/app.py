@@ -9,9 +9,10 @@ from data_validator import Validator
 from hashlib import sha256
 from sqlalchemy import text, ForeignKey
 import jwt
+from datetime import datetime, timezone, timedelta
 
 def get_secret(secret_name, default=None):
-    secret_path = os.path.join('/run/secrets/', secret_name)
+    secret_path = get_secret_path(secret_name)
     
     if os.path.exists(secret_path):
         try:
@@ -26,13 +27,19 @@ def get_secret(secret_name, default=None):
         
     return default
 
+def get_secret_path(secret_name):
+    return os.path.join('/run/secrets/', secret_name)
+
 PASSWORD_SALT = bytes(get_secret('password-salt'), 'utf-8')
 TOKEN_EXPIRATION_TIME = 900 # in seconds
+
+PLAYER_SERVICE_URL = os.getenv('PLAYER_SERVICE_URL', 'https://player-service:5000')
+PLAYER_SERVICE_CERT = get_secret_path('player-cert')
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SECRET_KEY'] = get_secret('auth-secret-key')
+app.config['SECRET_KEY'] = get_secret('auth-key')
 
 
 db = SQLAlchemy(app)
@@ -66,7 +73,7 @@ class User(db.Model):
         return '. '.join(validation_raport) if len(validation_raport) > 0 else None
     
     def apply_salt(self):
-        self.password_hash = sha256(bytes(self.password_hash, 'utf-8') + PASSWORD_SALT).hexdigest()
+        self.password_hash = add_salt_to_password(self.password_hash)
 
 class UserSession(db.Model):
     __tablename__ = 'user_session'
@@ -76,11 +83,33 @@ class UserSession(db.Model):
     expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
     created_at = db.Column(db.DateTime(timezone=True), server_default=db.func.now())
 
+def add_salt_to_password(password: str) -> str:
+    return sha256(bytes(password, 'utf-8') + PASSWORD_SALT).hexdigest()
 
 def is_email_already_registered(email: str) -> bool:
     existing_user = User.query.filter_by(email=email).first()
     return existing_user is not None
 
+def create_token(issuer: str, aud: str, user_id: str) -> str:
+    issued_at = datetime.now(timezone.utc)
+    expires_at = issued_at + timedelta(seconds=TOKEN_EXPIRATION_TIME)
+    payload = {
+        "iss": issuer,
+        "aud": aud,
+        "sub": user_id,
+        "iat": issued_at,
+        "exp": expires_at
+    }
+    return jwt.encode(payload, app.config['SECRET_KEY'], algorithm="RS256"), issued_at, expires_at
+
+def verify_token(token: str):
+    try:
+        payload = jwt.decode(token, app.config['SECRET_KEY'], algorithms=["RS256"])
+        return payload, "OK"
+    except jwt.ExpiredSignatureError:
+        return None, "Token has expired"
+    except jwt.InvalidTokenError:
+        return None, "Invalid token"
 
 @app.route('/auth/register', methods=['POST'])
 def register():
@@ -88,14 +117,13 @@ def register():
 
     user = User(
         email=data.get('email'),
-        password_hash=data.get('password_hash')
-    )
+        password_hash=data.get('password')
+    )    
+    user.apply_salt()
 
     validation_raport = user.validate()
     if validation_raport:
         return jsonify({"Validation error": validation_raport}), 422
-
-    user.apply_salt()
 
     if is_email_already_registered(user.email):
         return jsonify({"error": "E-mail address already registered in the system."}), 409
@@ -104,12 +132,13 @@ def register():
     db.session.commit()
 
     internal_post_request = requests.post(
-        'http://player-service:5000/internal/on-user-created',
+        f'{PLAYER_SERVICE_URL}/internal/on-user-created',
         json={
-            "user_id": str(user.id),
+            "userId": str(user.id),
             "email": user.email,
-            "display_name": data.get('display_name')
-        }
+            "displayName": data.get('displayName')
+        },
+        verify=PLAYER_SERVICE_CERT
     )
     try:
         internal_post_request.raise_for_status()
@@ -125,22 +154,29 @@ def token():
     data = request.get_json()
 
     email = data.get('email')
-    password_hash = data.get('password_hash')
+    password = data.get('password')
 
-    if not email or not password_hash:
+    if not email or not password:
         return jsonify({"error": "Invalid input."}), 422
     
     user = User.query.filter_by(email=email).first()
     if not user:
         return jsonify({"error": "Invalid credentials."}), 401
     
-    password_hash_with_salt = sha256(bytes(password_hash, 'utf-8') + PASSWORD_SALT).hexdigest()
-    if user.password_hash != password_hash_with_salt:
+    if user.password_hash != add_salt_to_password(password):
         return jsonify({"error": "Invalid credentials."}), 401
     
-    # TODO issue a token for given user
-    JWT = None
-    opaque = None
+    JWT, issued_at, expires_at = create_token('auth-service', 'auth-service', str(user.id))
+    opaque = uuid.uuid4()
+
+    user_session = UserSession(
+        user_id=user.id,
+        refresh_token_hash=str(sha256(bytes(str(opaque), 'utf-8')).hexdigest()),
+        created_at=issued_at,
+        expires_at=expires_at
+    )
+    db.session.add(user_session)
+    db.session.commit()
 
     return jsonify({
         "accessToken": JWT,
@@ -156,15 +192,20 @@ def refresh():
     refreshToken = data.get('refreshToken')
 
     if not refreshToken:
-        return jsonify("Input error:", "Invalid credentials"), 422
+        return jsonify({"error": "Invalid credentials"}), 422
     
-    # TODO check if user exists and password is correct
-    if False:
-        return jsonify("Authentication error:", "Invalid credentials."), 401
+    refresh_token_hash = str(sha256(bytes(str(refreshToken), 'utf-8')).hexdigest())
+    user_session = UserSession.query.filter_by(refresh_token_hash=refresh_token_hash).first()
+    if not user_session or user_session.expires_at < datetime.now(timezone.utc):
+        return jsonify({"error": "Invalid credentials"}), 401
+   
+    JWT, issued_at, expires_at = create_token('auth-service', 'auth-service', str(user_session.user_id))
+    opaque = uuid.uuid4()
 
-    # TODO issue a token for given user
-    JWT = None
-    opaque = None
+    user_session.refresh_token_hash = str(sha256(bytes(str(opaque), 'utf-8')).hexdigest())
+    user_session.created_at = issued_at
+    user_session.expires_at = expires_at
+    db.session.commit()
 
     return jsonify({
         "accessToken": JWT,
@@ -172,6 +213,45 @@ def refresh():
         "expiresIn": TOKEN_EXPIRATION_TIME,
         "refreshToken": opaque
     }), 201
+
+@app.route('/auth/logout', methods=['POST'])
+def logout():
+    data = request.get_json()
+
+    refreshToken = data.get('refreshToken')
+
+    if not refreshToken:
+        return jsonify({"error": "Invalid credentials"}), 422
+    
+    refresh_token_hash = str(sha256(bytes(str(refreshToken), 'utf-8')).hexdigest())
+    user_session = UserSession.query.filter_by(refresh_token_hash=refresh_token_hash).first()
+    if not user_session:
+        return jsonify({"error": "Invalid credentials"}), 401
+
+    db.session.delete(user_session)
+    db.session.commit()
+
+    return '', 204
+
+@app.route('/auth/.well-known/jwks.json', methods=['GET'])
+def jwks():
+    with open(os.getenv('JWT_PUBLIC_KEY_PATH'), 'r') as public_key_file:
+        public_key = public_key_file.read()
+    
+    public_numbers = jwt.algorithms.RSAAlgorithm.from_jwk(jwt.algorithms.RSAAlgorithm.to_jwk(jwt.algorithms.RSAAlgorithm.from_pem(bytes(public_key, 'utf-8'))))
+    e = public_numbers.e
+    n = public_numbers.n
+
+    jwk = {
+        "kty": "RSA",
+        "kid": "auth-service-key",
+        "use": "sig",
+        "alg": "RS256",
+        "n": jwt.utils.base64url_encode(jwt.utils.long_to_bytes(n)).decode('utf-8'),
+        "e": jwt.utils.base64url_encode(jwt.utils.long_to_bytes(e)).decode('utf-8')
+    }
+
+    return jsonify({"keys": [jwk]}), 200
 
 @app.route("/api/health", methods=["GET"])
 def health():

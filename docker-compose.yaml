@@ -34,6 +34,10 @@ services:
         JWT_PUBLIC_KEY_PATH: ./keys/public.pem
         INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
         LOG_LEVEL: debug
+    secrets:
+        - player-key
+        - player-cert
+        - auth-cert
     depends_on:
         player-db:
             condition: service_healthy
@@ -41,14 +45,8 @@ services:
             condition: service_healthy
     restart: unless-stopped
     healthcheck:
-        test:
-            [
-                "CMD", 
-                "python", 
-                "-c", 
-                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health').getcode() == 200"
-            ]
-        interval: 10s     
+        test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
+        interval: 10s
         timeout: 5s
         retries: 3
         start_period: 20s
@@ -89,21 +87,17 @@ services:
         INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
         LOG_LEVEL: debug
     secrets:
-        - auth-secret-key
+        - auth-key
+        - auth-cert
+        - player-cert
         - password-salt
     depends_on:
         auth-db:
             condition: service_healthy
     restart: unless-stopped
     healthcheck:
-        test:
-            [
-                "CMD", 
-                "python", 
-                "-c", 
-                "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/api/health').getcode() == 200"
-            ]
-        interval: 10s     
+        test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
+        interval: 10s
         timeout: 5s
         retries: 3
         start_period: 20s
@@ -115,7 +109,13 @@ volumes:
         driver: local
 
 secrets:
-    auth-secret-key:
-        file: "./secrets/auth_secret_key.txt"
+    auth-key:
+        file: "./services/auth-service/key.pem"
+    auth-cert:
+        file: "./services/auth-service/cert.pem"
+    player-key:
+        file: "./services/player-service/key.pem"
+    player-cert:
+        file: "./services/player-service/cert.pem"
     password-salt:
         file: "./secrets/password_salt.txt"

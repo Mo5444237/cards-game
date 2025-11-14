@@ -5,7 +5,7 @@ FROM python:3.12-slim
 WORKDIR /app
 
 # Install system dependencies for psycopg2
-RUN apt-get update && apt-get install -y gcc libpq-dev && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y gcc libpq-dev curl && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install
 COPY requirements.txt .
@@ -19,4 +19,4 @@ COPY data_validator.py .
 EXPOSE 5000
 
 # Run the app
-CMD flask run --host=0.0.0.0 --port=5000
+CMD flask run --host=0.0.0.0 --port=5000 --cert=/run/secrets/auth-cert --key=/run/secrets/auth-key

@@ -7,10 +7,30 @@ from sqlalchemy.dialects.postgresql import UUID
 from data_validator import Validator
 from sqlalchemy import text
 
+def get_secret(secret_name, default=None):
+    secret_path = get_secret_path(secret_name)
+    
+    if os.path.exists(secret_path):
+        try:
+            with open(secret_path, 'r') as file:
+                return file.read().strip()
+        except IOError as e:
+            print(f"Could not read secret from file {secret_path}: {e}")
+            
+    secret_env = os.environ.get(secret_name.upper())
+    if secret_env:
+        return secret_env
+        
+    return default
+
+def get_secret_path(secret_name):
+    return os.path.join('/run/secrets/', secret_name)
 
 app = Flask(__name__)
 app.config['SQLALCHEMY_DATABASE_URI'] = os.getenv('DATABASE_URL')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = get_secret('player-key')
+AUTH_SERVICE_CERT = get_secret_path('auth-cert')
 
 db = SQLAlchemy(app)
 migrate = Migrate(app, db)
@@ -47,19 +67,19 @@ class Player(db.Model):
         return {
             "id": str(self.id),
             "email": self.email,
-            "display_name": self.display_name,
-            "avatar_url": self.avatar_url,
-            "country_code": self.country_code,
-            "created_at": self.created_at.isoformat() if self.created_at else None,
-            "updated_at": self.updated_at.isoformat() if self.updated_at else None
+            "displayName": self.display_name,
+            "avatarUrl": self.avatar_url,
+            "countryCode": self.country_code,
+            "createdAt": self.created_at.isoformat() if self.created_at else None,
+            "updatedAt": self.updated_at.isoformat() if self.updated_at else None
         }
 
     def public_dict(self):
         return {
             "id": str(self.id),
-            "display_name": self.display_name,
-            "avatar_url": self.avatar_url,
-            "country_code": self.country_code,
+            "displayName": self.display_name,
+            "avatarUrl": self.avatar_url,
+            "countryCode": self.country_code,
         }
 
 @app.route('/players/<uuid>/public', methods=['GET'])
@@ -73,9 +93,9 @@ def update_existing_player(uuid: uuid.UUID, data: dict):
     existing_player = Player.query.get(uuid)
     if existing_player:
         existing_player.email = data['email'].lower() if isinstance(data['email'], str) else existing_player.email
-        existing_player.display_name = data['display_name']
-        existing_player.avatar_url = data.get('avatar_url', existing_player.avatar_url)
-        existing_player.country_code = data.get('country_code').upper() if isinstance(data.get('country_code'), str) else existing_player.country_code
+        existing_player.display_name = data['displayName']
+        existing_player.avatar_url = data.get('avatarUrl', existing_player.avatar_url)
+        existing_player.country_code = data.get('countryCode').upper() if isinstance(data.get('countryCode'), str) else existing_player.country_code
 
         validation_raport = existing_player.validate()
         if validation_raport:
@@ -88,7 +108,7 @@ def update_existing_player(uuid: uuid.UUID, data: dict):
 def on_user_created():
     data = request.get_json()
 
-    player_id = data.get('user_id')
+    player_id = data.get('userId')
     if not player_id:
         return jsonify({"error": "Missing User Id."}), 400
 
@@ -102,10 +122,10 @@ def on_user_created():
             return jsonify({"error": "Email is required to create a player."}), 400
         email = email.lower()
 
-        display_name = data.get('display_name')
+        display_name = data.get('displayName')
 
-        avatar_url = data.get('avatar_url', None)
-        country_code = data.get('country_code', None)
+        avatar_url = data.get('avatarUrl', None)
+        country_code = data.get('countryCode', None)
         if country_code:
             country_code = country_code.upper()
         
@@ -129,6 +149,16 @@ def on_user_created():
 def get_player_protected():
     data = request.get_json()
 
+    header_auth = request.headers.get('Authorization', None)
+    if not header_auth or not header_auth.startswith('Bearer '):
+        return jsonify({"error": "Missing or invalid Authorization header"}), 401
+
+    token = header_auth.split(' ')[1]
+    validated_token, err_msg = validate_token(token, AUTH_SERVICE_CERT)
+    if err_msg:
+        return jsonify({"error": err_msg}), 401
+    
+    
     # TODO authorization 
     # ...
 
@@ -142,7 +172,7 @@ def get_player_protected():
     if request.method == 'GET':
         return jsonify(player.full_dict()), 200
     elif request.method == 'PATCH':
-        update_existing_player(current_player_uuid, data)
+        return update_existing_player(current_player_uuid, data)
     else:
         raise ValueError("Unsupported method: " + request.method)
 

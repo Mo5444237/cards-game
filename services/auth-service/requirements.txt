@@ -5,3 +5,4 @@ Flask-Migrate
 pycountry
 PyJWT
 requests
+cryptography
