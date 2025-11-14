@@ -40,7 +40,7 @@ app.config['SECRET_KEY'] = get_secret('player-key')
 
 AUTH_SERVICE_CERT = get_secret_path('auth-cert')
 AUTH_SERVICE_URL = os.getenv('AUTH_SERVICE_URL', 'https://auth-service:5000')
-AUDIENCE = 'player-service'
+THIS_AUDIENCE = 'player-service'
 JWKS_CLIENT = get_jwks_client()
 
 
@@ -130,7 +130,7 @@ def decode_jwt(token: str) -> dict:
         token,
         signing_key.key, 
         algorithms=["RS256"],
-        audience=AUDIENCE,
+        audience=THIS_AUDIENCE,
         options={"verify_exp": True}
     )
     return decoded 
@@ -144,6 +144,14 @@ def get_player_public(uuid):
  
 @app.route('/internal/on-user-created', methods=['POST'])
 def on_user_created():
+    header_auth = request.headers.get('Authorization', None)
+    if not header_auth or not header_auth.startswith('Bearer '):
+        return jsonify({"error": "Missing or invalid Authorization header"}), 401
+    token = header_auth.split(' ')[1]
+    validated_token, err_msg = validate_token(token)
+    if err_msg:
+        return jsonify({"error": err_msg}), 401
+
     data = request.get_json()
 
     player_id = data.get('userId')

@@ -140,7 +140,35 @@ def create_token(issuer: str, aud: str, user_id: str) -> str:
 
     return jwt.encode(payload, JWT_PRIVATE_KEY, algorithm="RS256", headers=headers), issued_at, expires_at
 
+def create_internal_token(audience: str,  kid: str) -> str:
+    issued_at = datetime.now(timezone.utc)
+    expires_at = issued_at + timedelta(seconds=60)
+    
+    payload = {
+        "iss": AUTH_SERVICE_NAME,
+        "aud": audience,
+        "sub": AUTH_SERVICE_NAME,
+        "iat": issued_at,
+        "exp": expires_at
+    }
+    headers = {"kid": kid}
+    
+    return jwt.encode(payload, JWT_PRIVATE_KEY, algorithm="RS256", headers=headers)
+
 def notify_player_service(user_id, email, display_name, max_attempts=2):
+    try:
+        internal_jwt = create_internal_token(
+            audience=PLAYER_SERVICE_NAME,
+            kid=JWKS_KEY.get("kid")
+        )
+    except Exception as e:
+        return jsonify({"error": "Failed to create internal token", "details": str(e)}), 500
+
+    headers = {
+        "Authorization": f"Bearer {internal_jwt}",
+        "Content-Type": "application/json"
+    }
+
     for attempt in range(1, max_attempts+1):       
         internal_post_request = requests.post(
             f'{PLAYER_SERVICE_URL}/internal/on-user-created',
@@ -149,7 +177,9 @@ def notify_player_service(user_id, email, display_name, max_attempts=2):
                 "email": email,
                 "displayName": display_name
             },
-            verify=PLAYER_SERVICE_CERT
+            verify=PLAYER_SERVICE_CERT,
+            headers=headers,
+            timeout=5
         )
         try:
             internal_post_request.raise_for_status()
