@@ -1,4 +1,22 @@
 services:
+    # API Gateway (Nginx)
+    gateway:
+        build:
+            context: ./gateway
+            dockerfile: Dockerfile
+        container_name: gateway
+        ports:
+            - "80:80"
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost/health"]
+            interval: 10s
+            timeout: 3s
+            start_period: 5s
+            retries: 3
+
     # Cards Service
     cards-service:
         build:
@@ -53,7 +71,7 @@ services:
             DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
             PORT: 3002
             NODE_ENV: development
-            CARDS_BASE_URL: http://cards-service:8000
+            CARDS_SERVICE_URL: http://cards-service:8000
             USE_MOCK_CARDS: "false"
             # Mock mode flags for other services
             MOCK_HISTORY: "true"
@@ -122,8 +140,7 @@ services:
             DATABASE_URL: postgresql://matchmaking_user:matchmaking_pass@matchmaking-db:5432/matchmaking_db
             PORT: 3001
             NODE_ENV: development
-            # Engine Service Communication
-            ENGINE_INTERNAL_URL: http://engine-service:3002
+            ENGINE_SERVICE_URL: http://engine-service:3002/api
             # JWT
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
             INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
