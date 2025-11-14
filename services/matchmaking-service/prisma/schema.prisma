@@ -1,0 +1,47 @@
+// Matchmaking Service - Prisma Schema
+// Defines lobbies and lobby players for the card game matchmaking system
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Enum for lobby status
+enum LobbyStatus {
+  OPEN      // Waiting for players
+  FULL      // 2 players joined, ready to start
+  STARTED   // Match created in Engine Service
+  CANCELLED // Abandoned or error occurred
+}
+
+// Main lobbies table
+model Lobby {
+  id        String      @id @default(uuid()) @db.Uuid
+  ownerId   String      @map("owner_id") @db.Uuid
+  status    LobbyStatus @default(OPEN)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  players LobbyPlayer[]
+
+  @@index([ownerId], map: "lobbies_owner_id_idx")
+  @@index([status], map: "lobbies_status_idx")
+  @@index([createdAt], map: "lobbies_created_at_idx")
+  @@map("lobbies")
+}
+
+model LobbyPlayer {
+  lobbyId  String   @map("lobby_id") @db.Uuid
+  playerId String   @map("player_id") @db.Uuid
+  joinedAt DateTime @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  lobby Lobby @relation(fields: [lobbyId], references: [id], onDelete: Cascade)
+
+  @@id([lobbyId, playerId])
+  @@map("lobby_players")
+}

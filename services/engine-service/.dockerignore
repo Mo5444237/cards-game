@@ -1,0 +1,98 @@
+# Dependencies
+node_modules
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+# package-lock.json - NEEDED for npm ci in Docker build
+
+# Build output
+dist
+build
+.next
+out
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Documentation
+README.md
+*.md
+CHANGELOG.md
+LICENSE
+
+# Tests
+test
+tests
+**/*.spec.ts
+**/*.test.ts
+**/*.e2e-spec.ts
+coverage
+.nyc_output
+jest.config.js
+test-game-flow.js
+test-output.txt
+
+# IDEs and editors
+.vscode
+.idea
+.project
+.classpath
+.c9/
+*.launch
+.settings/
+*.sublime-workspace
+*.sublime-project
+
+# OS files
+.DS_Store
+Thumbs.db
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Desktop.ini
+
+# Logs
+logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+lerna-debug.log*
+
+# Docker
+docker-compose.yml
+docker-compose*.yml
+Dockerfile
+.dockerignore
+
+# Postman
+postman/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Prisma (only migrations should be included)
+# prisma/*.db
+# prisma/*.db-journal
+
+# CI/CD
+.github
+.gitlab-ci.yml
+.travis.yml
+.circleci
+
+# Misc
+.eslintcache
+.prettierignore

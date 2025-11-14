@@ -1,55 +1,226 @@
 services:
-  player-db:
-    image: postgres:16-alpine
-    container_name: player-db
-    environment:
-        POSTGRES_USER: player_user
-        POSTGRES_PASSWORD: player_pass
-        POSTGRES_DB: player_db
-    ports:
-        - "5434:5432"
-    volumes:
-        - player_db_data:/var/lib/postgresql/data
-    healthcheck:
-        test:
-            [
-                "CMD-SHELL",
-                "pg_isready -U player_user -d player_db",
-            ]
-        interval: 10s
-        timeout: 5s
-        retries: 5
+    # Player Service & Database
+    player-db:
+        image: postgres:16-alpine
+        container_name: player-db
+        environment:
+            POSTGRES_USER: player_user
+            POSTGRES_PASSWORD: player_pass
+            POSTGRES_DB: player_db
+        ports:
+            - "5434:5432"
+        volumes:
+            - player_db_data:/var/lib/postgresql/data
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U player_user -d player_db",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
 
-  player-service:
-    build:
-        context: ./services/player-service
-        dockerfile: Dockerfile
-    container_name: player-service
-    ports:
-        - "3004:5000"
-    environment:
-        DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
-        PORT: 5000
-        NODE_ENV: development
-        LOG_LEVEL: debug
-    secrets:
-        - player-key
-        - player-cert
-        - auth-cert
-    depends_on:
-        player-db:
-            condition: service_healthy
-        auth-service:
-            condition: service_healthy
-    restart: unless-stopped
-    healthcheck:
-        test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
-        interval: 10s
-        timeout: 5s
-        retries: 3
-        start_period: 20s
+    player-service:
+        build:
+            context: ./services/player-service
+            dockerfile: Dockerfile
+        container_name: player-service
+        ports:
+            - "3004:5000"
+        environment:
+            DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
+            PORT: 5000
+            NODE_ENV: development
+            LOG_LEVEL: debug
+        secrets:
+            - player-key
+            - player-cert
+            - auth-cert
+        depends_on:
+            player-db:
+                condition: service_healthy
+            auth-service:
+                condition: service_healthy
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 20s
 
-  auth-db:
+    # API Gateway (Nginx)
+    gateway:
+        build:
+            context: ./gateway
+            dockerfile: Dockerfile
+        container_name: gateway
+        ports:
+            - "80:80"
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test: ["CMD", "curl", "-f", "http://localhost/health"]
+            interval: 10s
+            timeout: 3s
+            start_period: 5s
+            retries: 3
+
+    # Cards Service
+    cards-service:
+        build:
+            context: ./services/cards-service
+            dockerfile: Dockerfile
+        container_name: cards-service
+        ports:
+            - "3000:8000"
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U auth_user -d auth_db",
+                    'python -c "import http.client; conn = http.client.HTTPConnection(''localhost'', 8000); conn.request(''GET'', ''/health''); r = conn.getresponse(); exit(0 if r.status == 200 else 1)"',
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 20s
+            retries: 3
+
+    # Engine Service & Database
+    engine-db:
+        image: postgres:16-alpine
+        container_name: engine-db
+        environment:
+            POSTGRES_USER: engine_user
+            POSTGRES_PASSWORD: engine_pass
+            POSTGRES_DB: engine_db
+        ports:
+            - "5433:5432"
+        volumes:
+            - engine_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U engine_user -d engine_db"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    engine-service:
+        build:
+            context: ./services/engine-service
+            dockerfile: Dockerfile
+            target: production
+        container_name: engine-service
+        ports:
+            - "3002:3002"
+        environment:
+            DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
+            PORT: 3002
+            NODE_ENV: development
+            CARDS_SERVICE_URL: http://cards-service:8000
+            USE_MOCK_CARDS: "false"
+            # Mock mode flags for other services
+            MOCK_HISTORY: "true"
+            MOCK_LEADERBOARD: "true"
+            # JWT
+            JWT_DEV_MODE: "true"
+            JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+            # Logging
+            LOG_LEVEL: debug
+        depends_on:
+            engine-db:
+                condition: service_healthy
+            cards-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "--quiet",
+                    "--tries=1",
+                    "--spider",
+                    "http://localhost:3002/api/health",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
+            retries: 3
+
+    # Matchmaking Service & Database
+    matchmaking-db:
+        image: postgres:16-alpine
+        container_name: matchmaking-db
+        environment:
+            POSTGRES_USER: matchmaking_user
+            POSTGRES_PASSWORD: matchmaking_pass
+            POSTGRES_DB: matchmaking_db
+        ports:
+            - "5432:5432"
+        volumes:
+            - matchmaking_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U matchmaking_user -d matchmaking_db",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    matchmaking-service:
+        build:
+            context: ./services/matchmaking-service
+            dockerfile: Dockerfile
+            target: production
+        container_name: matchmaking-service
+        ports:
+            - "3001:3001"
+        environment:
+            DATABASE_URL: postgresql://matchmaking_user:matchmaking_pass@matchmaking-db:5432/matchmaking_db
+            PORT: 3001
+            NODE_ENV: development
+            ENGINE_SERVICE_URL: http://engine-service:3002/api
+            # JWT
+            JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+            INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
+            # Logging
+            LOG_LEVEL: debug
+        depends_on:
+            matchmaking-db:
+                condition: service_healthy
+            engine-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "node",
+                    "-e",
+                    "require('http').get('http://localhost:3001/api/health/ready', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
+            retries: 3
+
+    # Auth Service & Database
+    auth-db:
         image: postgres:16-alpine
         container_name: auth-db
         environment:
@@ -60,50 +231,49 @@ services:
             - "5435:5432"
         volumes:
             - auth_db_data:/var/lib/postgresql/data
+
+    auth-service:
+        build:
+            context: ./services/auth-service
+            dockerfile: Dockerfile
+        container_name: auth-service
+        ports:
+            - "3005:5000"
+        environment:
+            DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
+            PORT: 5000
+            NODE_ENV: development
+            LOG_LEVEL: debug
+        secrets:
+            - auth-key
+            - auth-cert
+            - player-cert
+            - jwt-public
+            - jwt-private
+        depends_on:
+            auth-db:
+                condition: service_healthy
+        restart: unless-stopped
         healthcheck:
-            test:
-                [
-                    "CMD-SHELL",
-                    "pg_isready -U auth_user -d auth_db",
-                ]
+            test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
             interval: 10s
             timeout: 5s
-            retries: 5
-
-  auth-service:
-    build:
-        context: ./services/auth-service
-        dockerfile: Dockerfile
-    container_name: auth-service
-    ports:
-        - "3005:5000"
-    environment:
-        DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
-        PORT: 5000
-        NODE_ENV: development
-        LOG_LEVEL: debug
-    secrets:
-        - auth-key
-        - auth-cert
-        - player-cert
-        - jwt-public
-        - jwt-private
-    depends_on:
-        auth-db:
-            condition: service_healthy
-    restart: unless-stopped
-    healthcheck:
-        test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
-        interval: 10s
-        timeout: 5s
-        retries: 3
-        start_period: 20s
+            retries: 3
+            start_period: 20s
 
 volumes:
+    engine_db_data:
+        driver: local
+    matchmaking_db_data:
+        driver: local
     player_db_data:
         driver: local
     auth_db_data:
         driver: local
+
+networks:
+    cards-game-network:
+        driver: bridge
 
 secrets:
     auth-key:

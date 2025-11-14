@@ -21,3 +21,6 @@ logs/
 secrets/
 *.pem
 *.key
+
+# Test files
+test-integration.js

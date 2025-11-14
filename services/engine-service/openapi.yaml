@@ -1,0 +1,984 @@
+openapi: 3.0.3
+info:
+  title: Game Engine Service API
+  description: |
+    Microservice for managing game matches, draft phase, and turn-based gameplay in the Cards Game platform.
+
+    ## Features
+    - Match lifecycle management (create, start, complete)
+    - Snake draft system (20 picks, 24-card pool)
+    - Turn-based gameplay (10 turns per match)
+    - Real-time game state tracking
+    - Card element interactions (FIRE > EARTH > WATER > FIRE)
+    - Score calculation and winner determination
+    - Idempotency support for all mutating operations
+    - JWT-based authentication
+    - Request tracing with correlation IDs
+
+    ## Match Flow
+    1. **CREATED** → Match initialized with 2 players and 10 empty turns
+    2. **SUBSET_SELECTION** → 24-card pool generated, snake draft begins (20 picks)
+    3. **IN_PROGRESS** → Both players have selected decks (10 cards each), turns are played
+    4. **COMPLETED** → All 10 turns played, winner determined by score
+    5. **CANCELLED/FORFEITED** → Match ended prematurely
+
+    ## Draft Phase
+    - 24 cards randomly selected from 30-card pool (10 FIRE, 10 WATER, 10 EARTH)
+    - 20 picks total: Snake draft order (A-B-B-A-A-B... etc.)
+    - Each player ends with 10 cards
+    - 4 cards discarded
+    - 45-second timer per pick (configurable)
+
+    ## Gameplay Phase
+    - 10 turns played sequentially
+    - Each turn: both players play 1 card simultaneously
+    - Element interactions determine turn outcome:
+      * FIRE beats EARTH
+      * EARTH beats WATER
+      * WATER beats FIRE
+      * Same element → Higher power wins
+    - Winner gets 1 point per turn
+    - Final score determines match winner
+
+    ## Authentication
+    Most endpoints require JWT Bearer token authentication.
+    The token must contain a valid player UUID in the `sub` claim.
+    Internal endpoints (create match) may bypass authentication for service-to-service calls.
+
+    ## Idempotency
+    All POST, PUT, PATCH, and DELETE operations require the `Idempotency-Key` header.
+    Use a unique UUID for each operation to prevent duplicate processing.
+
+  version: 1.0.0
+  contact:
+    name: Cards Game Development Team
+
+servers:
+  - url: http://localhost:3002/api
+    description: Local development server
+  - url: http://engine-service:3002/api
+    description: Docker internal network
+
+tags:
+  - name: Health
+    description: Service health and readiness checks
+  - name: Matches
+    description: Match lifecycle management
+  - name: Draft
+    description: Snake draft phase operations
+  - name: Gameplay
+    description: Turn-based gameplay operations
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns overall service health status including database connectivity
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+              example:
+                status: ok
+                info:
+                  database:
+                    status: up
+                error: {}
+                details:
+                  database:
+                    status: up
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness check
+      description: Kubernetes/Docker readiness probe endpoint
+      operationId: readyCheck
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+
+  /matches:
+    post:
+      tags:
+        - Matches
+      summary: Create a new match
+      description: |
+        Creates a new match with two players and initializes 10 empty turns.
+        This is typically called by the Matchmaking Service after a lobby fills up.
+
+        ## Behavior
+        - Match is created in CREATED status
+        - 10 empty turn records are initialized
+        - No draft pool is generated yet (call /matches/{id}/start for that)
+        - Returns match ID and status
+
+        ## Idempotency
+        Required: Include `Idempotency-Key` header with a unique UUID.
+        Subsequent calls with the same key return the same match.
+
+      operationId: createMatch
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMatchRequest'
+      responses:
+        '201':
+          description: Match created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchCreatedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}:
+    get:
+      tags:
+        - Matches
+      summary: Get current match state
+      description: |
+        Returns the current state of a match including:
+        - Match status
+        - Current turn number
+        - Scores for both players
+        - Cards used by each player
+        - Winner ID (if match completed)
+
+        The response is personalized for the requesting player.
+
+      operationId: getMatchState
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Match state retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}/start:
+    post:
+      tags:
+        - Matches
+      summary: Start match and initialize draft
+      description: |
+        Transitions a match from CREATED to SUBSET_SELECTION status.
+
+        ## Actions Performed
+        - Generates 24-card draft pool (randomly selected from 30 cards)
+        - Initializes snake draft with 20 pick slots
+        - Sets draft timer to 45 seconds per pick
+        - Determines first picker (Player A)
+
+        ## Idempotency
+        Required: Include `Idempotency-Key` header with a unique UUID.
+        Safe to retry if network issues occur.
+
+      operationId: startMatch
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Match started and draft initialized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchStartedResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Invalid match state (already started)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: invalid_match_state
+                  message: Match is already in SUBSET_SELECTION state
+                meta:
+                  traceId: 123e4567-e89b-12d3-a456-426614174000
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}/draft:
+    get:
+      tags:
+        - Draft
+      summary: Get current draft state
+      description: |
+        Returns the current state of the draft phase including:
+        - Available cards in the pool
+        - Pick history (who picked what)
+        - Current pick number (1-20)
+        - Next player to pick
+        - Time remaining for current pick
+
+        Only accessible when match is in SUBSET_SELECTION status.
+
+      operationId: getDraftState
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Draft state retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftSnapshotResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Match not in draft phase
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: invalid_match_state
+                  message: Match is not in SUBSET_SELECTION state
+                meta:
+                  traceId: 123e4567-e89b-12d3-a456-426614174000
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}/draft/pick:
+    post:
+      tags:
+        - Draft
+      summary: Make a draft pick
+      description: |
+        Pick a card from the draft pool during the SUBSET_SELECTION phase.
+
+        ## Rules
+        - Must be your turn to pick (check `nextPlayerId` from draft state)
+        - Card must exist in the available pool
+        - Snake draft order: A-B-B-A-A-B-B-A-A-B-B-A-A-B-B-A-A-B-B-A
+        - After 20 picks, draft completes automatically
+        - Match transitions to IN_PROGRESS when draft finishes
+
+        ## Idempotency
+        Required: Include `Idempotency-Key` header with a unique UUID.
+
+      operationId: makeDraftPick
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MakePickRequest'
+      responses:
+        '200':
+          description: Pick accepted successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PickResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Not your turn or invalid state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: not_your_turn
+                  message: It is not your turn to pick
+                meta:
+                  traceId: 123e4567-e89b-12d3-a456-426614174000
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}/turn:
+    get:
+      tags:
+        - Gameplay
+      summary: Get current turn state
+      description: |
+        Returns the state of the current turn including:
+        - Turn number (1-10)
+        - Cards played by each player (if any)
+        - Turn outcome (if both played)
+        - Current scores
+        - Next player to play
+        - Time remaining
+
+        Only accessible when match is in IN_PROGRESS status.
+
+      operationId: getTurnState
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Turn state retrieved successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Match not in gameplay phase
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /matches/{matchId}/play:
+    post:
+      tags:
+        - Gameplay
+      summary: Play a card for current turn
+      description: |
+        Play a card from your selected deck for the current turn.
+
+        ## Rules
+        - Must be your turn to play
+        - Card must be in your selected deck (10 cards from draft)
+        - Card cannot have been used in previous turns
+        - After both players play, turn outcome is calculated:
+          * FIRE beats EARTH
+          * EARTH beats WATER
+          * WATER beats FIRE
+          * Same element → Higher power wins
+          * Tie → No points awarded
+        - Winner gets 1 point
+        - After 10 turns, match completes automatically
+
+        ## Idempotency
+        Card plays are NOT idempotent by design. Each play consumes the card.
+        However, retries with the same card on the same turn are handled gracefully.
+
+      operationId: playCard
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MatchId'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayCardRequest'
+      responses:
+        '200':
+          description: Card played successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Not your turn, card already used, or invalid state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: card_already_used
+                  message: Card F7 has already been played
+                meta:
+                  traceId: 123e4567-e89b-12d3-a456-426614174000
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from Auth Service
+
+  parameters:
+    MatchId:
+      name: matchId
+      in: path
+      required: true
+      description: UUID of the match
+      schema:
+        type: string
+        format: uuid
+      example: 123e4567-e89b-12d3-a456-426614174002
+
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      required: false
+      description: Correlation ID for request tracing across services
+      schema:
+        type: string
+        format: uuid
+      example: 987e6543-e21b-12d3-a456-426614174999
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique UUID to ensure idempotent request processing. Required for all mutating operations.
+      schema:
+        type: string
+        format: uuid
+      example: 456e7890-e12c-34d5-b678-901234567890
+
+  schemas:
+    # Request Schemas
+    CreateMatchRequest:
+      type: object
+      required:
+        - playerAId
+        - playerBId
+      properties:
+        playerAId:
+          type: string
+          format: uuid
+          description: UUID of Player A
+          example: 550e8400-e29b-41d4-a716-446655440000
+        playerBId:
+          type: string
+          format: uuid
+          description: UUID of Player B
+          example: 550e8400-e29b-41d4-a716-446655440001
+
+    MakePickRequest:
+      type: object
+      required:
+        - cardId
+      properties:
+        cardId:
+          type: string
+          description: ID of the card to pick from the pool
+          example: F7
+          pattern: ^[FWE][1-9]|10$
+
+    PlayCardRequest:
+      type: object
+      required:
+        - cardId
+      properties:
+        cardId:
+          type: string
+          description: ID of the card to play from your selected deck
+          example: W5
+          pattern: ^[FWE][1-9]|10$
+
+    # Response Schemas
+    HealthCheckResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, error, shutting_down]
+          example: ok
+        info:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              status:
+                type: string
+                example: up
+        error:
+          type: object
+          additionalProperties:
+            type: object
+        details:
+          type: object
+          additionalProperties:
+            type: object
+
+    MatchCreatedResponse:
+      type: object
+      required:
+        - matchId
+        - status
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          description: Unique identifier for the match
+          example: 123e4567-e89b-12d3-a456-426614174002
+        status:
+          type: string
+          enum:
+            - CREATED
+            - SUBSET_SELECTION
+            - IN_PROGRESS
+            - COMPLETED
+            - CANCELLED
+            - FORFEITED
+          description: Current match status
+          example: CREATED
+
+    MatchStartedResponse:
+      type: object
+      required:
+        - matchId
+        - status
+        - currentTurn
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          example: 123e4567-e89b-12d3-a456-426614174002
+        status:
+          type: string
+          example: SUBSET_SELECTION
+        currentTurn:
+          type: integer
+          description: Current turn number (always 1 after starting)
+          example: 1
+          minimum: 1
+
+    MatchStateResponse:
+      type: object
+      required:
+        - matchId
+        - status
+        - you
+        - currentTurn
+        - score
+        - used
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          example: 123e4567-e89b-12d3-a456-426614174002
+        status:
+          type: string
+          enum:
+            - CREATED
+            - SUBSET_SELECTION
+            - IN_PROGRESS
+            - COMPLETED
+            - CANCELLED
+            - FORFEITED
+          example: IN_PROGRESS
+        you:
+          type: string
+          enum: [A, B]
+          description: Which player you are in this match
+          example: A
+        currentTurn:
+          type: integer
+          description: Current turn number (1-10)
+          example: 4
+          minimum: 1
+          maximum: 10
+        score:
+          type: object
+          description: Current scores for both players
+          required:
+            - A
+            - B
+          properties:
+            A:
+              type: integer
+              example: 2
+              minimum: 0
+            B:
+              type: integer
+              example: 1
+              minimum: 0
+        used:
+          type: object
+          description: Cards already played by each player
+          required:
+            - A
+            - B
+          properties:
+            A:
+              type: array
+              items:
+                type: string
+                pattern: ^[FWE][1-9]|10$
+              example: [F2, W1, E3]
+            B:
+              type: array
+              items:
+                type: string
+                pattern: ^[FWE][1-9]|10$
+              example: [W4, E2, F1]
+        winnerId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID of the winning player (null if match not completed)
+          example: 550e8400-e29b-41d4-a716-446655440000
+
+    DraftSnapshotResponse:
+      type: object
+      required:
+        - matchId
+        - status
+        - pool
+        - pickIndex
+        - nextPlayerId
+        - picks
+        - timeLeftSec
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          example: 123e4567-e89b-12d3-a456-426614174002
+        status:
+          type: string
+          enum: [SUBSET_SELECTION]
+          example: SUBSET_SELECTION
+        pool:
+          type: array
+          description: Available cards in the draft pool
+          items:
+            type: object
+            required:
+              - id
+              - element
+              - power
+            properties:
+              id:
+                type: string
+                example: F7
+                pattern: ^[FWE][1-9]|10$
+              element:
+                type: string
+                enum: [FIRE, WATER, EARTH]
+                example: FIRE
+              power:
+                type: integer
+                example: 7
+                minimum: 1
+                maximum: 10
+          minItems: 4
+          maxItems: 24
+        pickIndex:
+          type: integer
+          description: Current pick number (1-20)
+          example: 7
+          minimum: 1
+          maximum: 20
+        nextPlayerId:
+          type: string
+          format: uuid
+          description: UUID of the player who should pick next
+          example: 550e8400-e29b-41d4-a716-446655440000
+        picks:
+          type: array
+          description: History of picks made so far
+          items:
+            type: object
+            required:
+              - pickNo
+              - playerId
+              - cardId
+            properties:
+              pickNo:
+                type: integer
+                example: 1
+                minimum: 1
+                maximum: 20
+              playerId:
+                type: string
+                format: uuid
+                example: 550e8400-e29b-41d4-a716-446655440000
+              cardId:
+                type: string
+                example: F7
+                pattern: ^[FWE][1-9]|10$
+        timeLeftSec:
+          type: integer
+          description: Seconds remaining for current pick
+          example: 32
+          minimum: 0
+          maximum: 45
+
+    PickResponse:
+      type: object
+      required:
+        - accepted
+        - pickNo
+        - nextPlayerId
+      properties:
+        accepted:
+          type: boolean
+          description: Whether the pick was accepted
+          example: true
+        pickNo:
+          type: integer
+          description: The pick number that was just made
+          example: 7
+          minimum: 1
+          maximum: 20
+        nextPlayerId:
+          type: string
+          format: uuid
+          description: UUID of the next player to pick
+          example: 550e8400-e29b-41d4-a716-446655440001
+        draftComplete:
+          type: boolean
+          description: Whether the draft phase has completed (all 20 picks made)
+          example: false
+
+    TurnStateResponse:
+      type: object
+      required:
+        - matchId
+        - currentTurn
+        - playerAScore
+        - playerBScore
+        - timeLeftSec
+        - currentTurnState
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          example: 123e4567-e89b-12d3-a456-426614174002
+        currentTurn:
+          type: integer
+          description: Current turn number (1-10)
+          example: 5
+          minimum: 1
+          maximum: 10
+        nextPlayerId:
+          type: string
+          format: uuid
+          nullable: true
+          description: UUID of next player to play (null if both played)
+          example: 550e8400-e29b-41d4-a716-446655440000
+        playerAScore:
+          type: integer
+          description: Player A's current score
+          example: 3
+          minimum: 0
+        playerBScore:
+          type: integer
+          description: Player B's current score
+          example: 2
+          minimum: 0
+        timeLeftSec:
+          type: integer
+          description: Seconds remaining for current turn
+          example: 28
+          minimum: 0
+        currentTurnState:
+          type: object
+          required:
+            - turnNumber
+          properties:
+            turnNumber:
+              type: integer
+              example: 5
+              minimum: 1
+              maximum: 10
+            playerACardId:
+              type: string
+              nullable: true
+              description: Card played by Player A (null if not played yet)
+              example: F7
+              pattern: ^[FWE][1-9]|10$
+            playerBCardId:
+              type: string
+              nullable: true
+              description: Card played by Player B (null if not played yet)
+              example: W5
+              pattern: ^[FWE][1-9]|10$
+            outcome:
+              type: string
+              nullable: true
+              enum: [PLAYER_A_WIN, PLAYER_B_WIN, TIE, null]
+              description: Outcome of the turn (null if not both played)
+              example: PLAYER_A_WIN
+
+    PlayResponse:
+      type: object
+      required:
+        - accepted
+        - turnNumber
+      properties:
+        accepted:
+          type: boolean
+          description: Whether the card play was accepted
+          example: true
+        turnNumber:
+          type: integer
+          description: The turn number for this play
+          example: 5
+          minimum: 1
+          maximum: 10
+        outcome:
+          type: string
+          enum: [PLAYER_A_WIN, PLAYER_B_WIN, TIE]
+          description: Outcome of the turn (only present if both players have played)
+          example: PLAYER_A_WIN
+        nextPlayerId:
+          type: string
+          format: uuid
+          description: UUID of next player to play (only if turn not complete)
+          example: 550e8400-e29b-41d4-a716-446655440001
+        matchCompleted:
+          type: boolean
+          description: Whether the match has completed (all 10 turns played)
+          example: false
+        finalScores:
+          type: object
+          description: Final scores (only present if match completed)
+          properties:
+            playerAScore:
+              type: integer
+              example: 6
+              minimum: 0
+            playerBScore:
+              type: integer
+              example: 4
+              minimum: 0
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              example: invalid_match_state
+            message:
+              type: string
+              description: Human-readable error message
+              example: Match is not in the correct state for this operation
+        meta:
+          type: object
+          properties:
+            traceId:
+              type: string
+              format: uuid
+              description: Correlation ID for tracing this request
+              example: 987e6543-e21b-12d3-a456-426614174999
+
+  responses:
+    BadRequest:
+      description: Invalid request parameters or body
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: validation_error
+              message: Invalid UUID format for matchId
+            meta:
+              traceId: 987e6543-e21b-12d3-a456-426614174999
+
+    Unauthorized:
+      description: Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: unauthorized
+              message: Invalid or missing JWT token
+            meta:
+              traceId: 987e6543-e21b-12d3-a456-426614174999
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: match_not_found
+              message: Match with ID 123e4567-e89b-12d3-a456-426614174002 not found
+            meta:
+              traceId: 987e6543-e21b-12d3-a456-426614174999
+
+    InternalServerError:
+      description: Internal server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: internal_error
+              message: An unexpected error occurred
+            meta:
+              traceId: 987e6543-e21b-12d3-a456-426614174999

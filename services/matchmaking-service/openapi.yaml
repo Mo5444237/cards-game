@@ -1,0 +1,689 @@
+openapi: 3.0.3
+info:
+  title: Matchmaking Service API
+  description: |
+    Microservice for managing game lobbies and matchmaking in the Cards Game platform.
+
+    ## Features
+    - Create and manage game lobbies
+    - Player join/leave functionality
+    - Lobby status tracking
+    - Match initialization with Engine Service
+    - Idempotency support for all mutating operations
+    - JWT-based authentication
+    - Request tracing with correlation IDs
+
+    ## Authentication
+    All endpoints (except health checks) require JWT Bearer token authentication.
+    The token must contain a valid player UUID in the `sub` claim.
+
+    ## Idempotency
+    All POST, PUT, PATCH, and DELETE operations support idempotency via the `idempotency-key` header.
+    Use a unique UUID for each operation to prevent duplicate processing.
+
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:3001/api
+    description: Local development server
+  - url: http://matchmaking-service:3001/api
+    description: Docker internal network
+
+tags:
+  - name: Health
+    description: Service health and readiness checks
+  - name: Lobbies
+    description: Lobby management and matchmaking operations
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns overall service health status including database connectivity
+      operationId: healthCheck
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+        '503':
+          description: Service is unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthCheckResponse'
+
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness check
+      description: Kubernetes/Docker readiness probe endpoint
+      operationId: readyCheck
+      responses:
+        '200':
+          description: Service is ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadinessResponse'
+
+  /lobbies:
+    post:
+      tags:
+        - Lobbies
+      summary: Create a new lobby
+      description: |
+        Creates a new game lobby with the authenticated player as the owner.
+
+        ## Behavior
+        - Lobby is created in OPEN status
+        - Requesting player becomes lobby owner
+        - Owner is automatically added to players list
+        - Returns lobby ID and initial status
+
+        ## Idempotency
+        Use the `idempotency-key` header to safely retry this operation.
+        Subsequent calls with the same key return the same lobby.
+
+      operationId: createLobby
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Lobby created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LobbyCreatedDto'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Player is already in another lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: already_in_lobby
+                  message: Player is already in lobby abc123
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyMissing'
+
+  /lobbies/{id}:
+    get:
+      tags:
+        - Lobbies
+      summary: Get lobby status
+      description: |
+        Retrieves detailed information about a specific lobby.
+
+        ## Response Includes
+        - Lobby ID and current status
+        - Owner player ID
+        - List of all player IDs in the lobby
+
+        ## Status Values
+        - `OPEN`: Accepting new players
+        - `FULL`: Maximum players reached
+        - `STARTED`: Match has begun
+        - `CANCELLED`: Lobby was closed
+
+      operationId: getLobbyStatus
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LobbyId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Lobby details retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LobbyStatusDto'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Player is not a member of this lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: not_in_lobby
+                  message: Player is not in this lobby
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+        '404':
+          $ref: '#/components/responses/LobbyNotFound'
+
+  /lobbies/{id}/join:
+    post:
+      tags:
+        - Lobbies
+      summary: Join an existing lobby
+      description: |
+        Adds the authenticated player to an existing lobby.
+
+        ## Validations
+        - Lobby must exist and be in OPEN status
+        - Lobby must not be full
+        - Player must not already be in another lobby
+        - Player cannot join a STARTED or CANCELLED lobby
+
+        ## Status Changes
+        - Lobby status changes to FULL when last slot is filled
+
+      operationId: joinLobby
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LobbyId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Successfully joined lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LobbyJoinedDto'
+        '400':
+          description: Cannot join lobby (full, wrong status, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                lobbyFull:
+                  value:
+                    error:
+                      code: lobby_full
+                      message: Lobby abc123 is full
+                    meta:
+                      traceId: 550e8400-e29b-41d4-a716-446655440000
+                lobbyNotOpen:
+                  value:
+                    error:
+                      code: lobby_not_open
+                      message: Lobby abc123 is not accepting players
+                    meta:
+                      traceId: 550e8400-e29b-41d4-a716-446655440000
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/LobbyNotFound'
+        '409':
+          description: Player is already in another lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: already_in_lobby
+                  message: Player is already in lobby xyz789
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyMissing'
+
+  /lobbies/{id}/leave:
+    post:
+      tags:
+        - Lobbies
+      summary: Leave a lobby
+      description: |
+        Removes the authenticated player from the lobby.
+
+        ## Owner Behavior
+        If the owner leaves:
+        - Another player becomes the new owner (if any remain)
+        - Lobby is cancelled if no players remain
+
+        ## Status Changes
+        - FULL → OPEN when a player leaves
+        - Any status → CANCELLED when last player leaves
+
+      operationId: leaveLobby
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LobbyId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Successfully left lobby (no content)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Player is not in this lobby
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: not_in_lobby
+                  message: Player is not in this lobby
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+        '404':
+          $ref: '#/components/responses/LobbyNotFound'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyMissing'
+
+  /lobbies/{id}/start:
+    post:
+      tags:
+        - Lobbies
+      summary: Start a match
+      description: |
+        Initiates a match from the lobby. Only the lobby owner can start a match.
+
+        ## Prerequisites
+        - Caller must be lobby owner
+        - Lobby must be FULL (all player slots filled)
+        - Lobby must not have already started
+
+        ## Process
+        1. Validates lobby status and ownership
+        2. Calls Engine Service to create match
+        3. Updates lobby status to STARTED
+        4. Returns match ID for game client
+
+        ## Engine Service Integration
+        This endpoint communicates with the Engine Service to initialize the game state.
+        If Engine Service is unavailable, returns 502 Bad Gateway.
+
+      operationId: startMatch
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/LobbyId'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Match started successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchStartedDto'
+        '400':
+          description: Cannot start match (lobby not full, wrong status, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                notFull:
+                  value:
+                    error:
+                      code: lobby_not_full
+                      message: Cannot start match - lobby abc123 is not full
+                    meta:
+                      traceId: 550e8400-e29b-41d4-a716-446655440000
+                alreadyStarted:
+                  value:
+                    error:
+                      code: match_already_started
+                      message: Match has already started for lobby abc123
+                    meta:
+                      traceId: 550e8400-e29b-41d4-a716-446655440000
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Only lobby owner can start match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: not_lobby_owner
+                  message: Only lobby owner can start the match
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+        '404':
+          $ref: '#/components/responses/LobbyNotFound'
+        '422':
+          $ref: '#/components/responses/IdempotencyKeyMissing'
+        '502':
+          description: Engine Service is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: engine_unavailable
+                  message: 'Game Engine Service is unavailable: Failed to create match: Network error'
+                meta:
+                  traceId: 550e8400-e29b-41d4-a716-446655440000
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: |
+        JWT token issued by Auth Service. Must contain valid player UUID in `sub` claim.
+
+        Example header: `Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...`
+
+  parameters:
+    LobbyId:
+      name: id
+      in: path
+      required: true
+      description: UUID of the lobby
+      schema:
+        type: string
+        format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+    CorrelationId:
+      name: x-correlation-id
+      in: header
+      required: false
+      description: |
+        Optional correlation ID for distributed tracing.
+        If not provided, a new UUID will be generated automatically.
+      schema:
+        type: string
+        format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+    IdempotencyKey:
+      name: idempotency-key
+      in: header
+      required: true
+      description: |
+        Unique UUID for idempotent operations. Required for all POST, PUT, PATCH, DELETE requests.
+
+        Use the same key to safely retry failed requests. The server will return the same 
+        result for duplicate keys without re-executing the operation.
+
+        **Important**: Must be lowercase `idempotency-key`, not `X-Idempotency-Key`
+      schema:
+        type: string
+        format: uuid
+      example: 550e8400-e29b-41d4-a716-446655440000
+
+  schemas:
+    LobbyStatus:
+      type: string
+      enum:
+        - OPEN
+        - FULL
+        - STARTED
+        - CANCELLED
+      description: |
+        Current state of the lobby:
+        - `OPEN`: Accepting new players
+        - `FULL`: Maximum players reached, ready to start
+        - `STARTED`: Match has begun
+        - `CANCELLED`: Lobby was closed (all players left)
+
+    MatchState:
+      type: string
+      enum:
+        - SUBSET_SELECTION
+        - IN_PROGRESS
+        - COMPLETED
+      description: |
+        Current state of the match:
+        - `SUBSET_SELECTION`: Players selecting their card subsets
+        - `IN_PROGRESS`: Match is active
+        - `COMPLETED`: Match has ended
+
+    LobbyCreatedDto:
+      type: object
+      required:
+        - lobbyId
+        - status
+      properties:
+        lobbyId:
+          type: string
+          format: uuid
+          description: Unique identifier for the created lobby
+        status:
+          $ref: '#/components/schemas/LobbyStatus'
+          example: OPEN
+      example:
+        lobbyId: 550e8400-e29b-41d4-a716-446655440000
+        status: OPEN
+
+    LobbyJoinedDto:
+      type: object
+      required:
+        - lobbyId
+        - status
+        - players
+      properties:
+        lobbyId:
+          type: string
+          format: uuid
+          description: Unique identifier for the lobby
+        status:
+          $ref: '#/components/schemas/LobbyStatus'
+        players:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: List of player UUIDs currently in the lobby
+          minItems: 1
+      example:
+        lobbyId: 550e8400-e29b-41d4-a716-446655440000
+        status: FULL
+        players:
+          - 550e8400-e29b-41d4-a716-446655440001
+          - 550e8400-e29b-41d4-a716-446655440002
+
+    LobbyStatusDto:
+      type: object
+      required:
+        - lobbyId
+        - status
+        - ownerId
+        - players
+      properties:
+        lobbyId:
+          type: string
+          format: uuid
+          description: Unique identifier for the lobby
+        status:
+          $ref: '#/components/schemas/LobbyStatus'
+        ownerId:
+          type: string
+          format: uuid
+          description: UUID of the player who owns the lobby
+        players:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: List of player UUIDs currently in the lobby
+          minItems: 1
+      example:
+        lobbyId: 550e8400-e29b-41d4-a716-446655440000
+        status: FULL
+        ownerId: 550e8400-e29b-41d4-a716-446655440001
+        players:
+          - 550e8400-e29b-41d4-a716-446655440001
+          - 550e8400-e29b-41d4-a716-446655440002
+
+    MatchStartedDto:
+      type: object
+      required:
+        - matchId
+        - state
+      properties:
+        matchId:
+          type: string
+          format: uuid
+          description: Unique identifier for the started match
+        state:
+          $ref: '#/components/schemas/MatchState'
+          example: SUBSET_SELECTION
+      example:
+        matchId: 650e8400-e29b-41d4-a716-446655440000
+        state: SUBSET_SELECTION
+
+    HealthCheckResponse:
+      type: object
+      required:
+        - status
+        - info
+        - details
+      properties:
+        status:
+          type: string
+          enum: [ok, error]
+          description: Overall health status
+        info:
+          type: object
+          additionalProperties: true
+          description: Information about healthy indicators
+        error:
+          type: object
+          additionalProperties: true
+          description: Information about unhealthy indicators
+        details:
+          type: object
+          additionalProperties: true
+          description: Detailed information about all indicators
+      example:
+        status: ok
+        info:
+          database:
+            status: up
+        details:
+          database:
+            status: up
+
+    ReadinessResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - service
+      properties:
+        status:
+          type: string
+          enum: [ok]
+          description: Readiness status
+        timestamp:
+          type: string
+          format: date-time
+          description: Current server timestamp
+        service:
+          type: string
+          description: Service identifier
+          example: matchmaking-service
+      example:
+        status: ok
+        timestamp: '2025-11-08T12:34:56.789Z'
+        service: matchmaking-service
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - meta
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              example: lobby_not_found
+            message:
+              type: string
+              description: Human-readable error message
+              example: Lobby 550e8400-e29b-41d4-a716-446655440000 not found
+        meta:
+          type: object
+          required:
+            - traceId
+          properties:
+            traceId:
+              type: string
+              format: uuid
+              description: Unique identifier for request tracing
+              example: 550e8400-e29b-41d4-a716-446655440000
+
+  responses:
+    BadRequest:
+      description: Invalid request format or validation error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: validation_error
+              message: Invalid UUID format for lobby ID
+            meta:
+              traceId: 550e8400-e29b-41d4-a716-446655440000
+
+    Unauthorized:
+      description: Missing or invalid JWT token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: unauthorized
+              message: Invalid or expired JWT token
+            meta:
+              traceId: 550e8400-e29b-41d4-a716-446655440000
+
+    LobbyNotFound:
+      description: Lobby does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: lobby_not_found
+              message: Lobby 550e8400-e29b-41d4-a716-446655440000 not found
+            meta:
+              traceId: 550e8400-e29b-41d4-a716-446655440000
+
+    IdempotencyKeyMissing:
+      description: Idempotency key header is required but missing
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            error:
+              code: idempotency_key_missing
+              message: Idempotency key is required for this operation
+            meta:
+              traceId: 550e8400-e29b-41d4-a716-446655440000
