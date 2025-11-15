@@ -6,6 +6,7 @@ import {
   UseGuards,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import { LobbyService } from './lobby.service';
 import { JwtAuthGuard } from '../common/guards';
@@ -16,12 +17,22 @@ import {
   LobbyStatusDto,
   MatchStartedDto,
   LobbyParamsDto,
+  LobbyResponseDto,
 } from './dto';
 
 @Controller('lobbies')
 @UseGuards(JwtAuthGuard)
 export class LobbyController {
   constructor(private readonly lobbyService: LobbyService) {}
+
+  @Get()
+  @HttpCode(HttpStatus.OK)
+  async listLobbies(
+    @CurrentUserId() userId: string,
+    @Query('status') status?: string,
+  ): Promise<LobbyResponseDto[]> {
+    return this.lobbyService.listLobbies(userId, status);
+  }
 
   @Post()
   @HttpCode(HttpStatus.CREATED)

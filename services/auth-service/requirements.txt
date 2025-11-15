@@ -1,0 +1,9 @@
+Flask
+SQLAlchemy
+psycopg2-binary
+Flask-Migrate
+pycountry
+PyJWT
+requests
+cryptography
+argon2-cffi

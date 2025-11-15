@@ -1,4 +1,52 @@
 services:
+    # Player Service & Database
+    player-db:
+        image: postgres:16-alpine
+        container_name: player-db
+        environment:
+            POSTGRES_USER: player_user
+            POSTGRES_PASSWORD: player_pass
+            POSTGRES_DB: player_db
+        ports:
+            - "5434:5432"
+        volumes:
+            - player_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U player_user -d player_db"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    player-service:
+        build:
+            context: ./services/player-service
+            dockerfile: Dockerfile
+        container_name: player-service
+        ports:
+            - "3004:5000"
+        environment:
+            DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
+            PORT: 5000
+            NODE_ENV: development
+            LOG_LEVEL: debug
+        depends_on:
+            player-db:
+                condition: service_healthy
+            auth-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 20s
+
     # API Gateway (Nginx)
     gateway:
         build:
@@ -7,6 +55,9 @@ services:
         container_name: gateway
         ports:
             - "80:80"
+        depends_on:
+            auth-service:
+                condition: service_healthy
         networks:
             - cards-game-network
         restart: unless-stopped
@@ -79,6 +130,7 @@ services:
             # JWT
             JWT_DEV_MODE: "true"
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
+            JWKS_URL: https://auth-service:5000/auth/.well-known/jwks.json
             # Logging
             LOG_LEVEL: debug
         depends_on:
@@ -144,6 +196,7 @@ services:
             # JWT
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
             INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
+            JWKS_URL: https://auth-service:5000/auth/.well-known/jwks.json
             # Logging
             LOG_LEVEL: debug
         depends_on:
@@ -167,10 +220,61 @@ services:
             start_period: 40s
             retries: 3
 
+    # Auth Service & Database
+    auth-db:
+        image: postgres:16-alpine
+        container_name: auth-db
+        environment:
+            POSTGRES_USER: auth_user
+            POSTGRES_PASSWORD: auth_pass
+            POSTGRES_DB: auth_db
+        ports:
+            - "5435:5432"
+        volumes:
+            - auth_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U auth_user -d auth_db"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    auth-service:
+        build:
+            context: ./services/auth-service
+            dockerfile: Dockerfile
+        container_name: auth-service
+        ports:
+            - "3005:5000"
+        environment:
+            DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
+            PORT: 5000
+            NODE_ENV: development
+            LOG_LEVEL: debug
+            PLAYER_SERVICE_URL: https://player-service:5000
+        depends_on:
+            auth-db:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                ["CMD", "curl", "-k", "-f", "https://127.0.0.1:5000/api/health"]
+            interval: 10s
+            timeout: 5s
+            retries: 3
+            start_period: 20s
+
 volumes:
     engine_db_data:
         driver: local
     matchmaking_db_data:
+        driver: local
+    player_db_data:
+        driver: local
+    auth_db_data:
         driver: local
 
 networks:

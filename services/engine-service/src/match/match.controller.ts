@@ -26,7 +26,8 @@ export class MatchController {
   @Post()
   @ApiOperation({
     summary: 'Create a new match (internal - from Matchmaking)',
-    description: 'Creates a match and initializes 10 empty turns',
+    description:
+      'Creates a match and initializes 10 empty turns. Internal endpoint - no auth required.',
   })
   async createMatch(
     @Body() createDto: CreateMatchDto,
@@ -39,9 +40,9 @@ export class MatchController {
 
   @Post(':id/start')
   @ApiOperation({
-    summary: 'Start match and initialize draft',
+    summary: 'Start match and initialize draft (internal - from Matchmaking)',
     description:
-      'Transitions match to SUBSET_SELECTION and generates 24-card draft pool',
+      'Transitions match to SUBSET_SELECTION and generates 24-card draft pool. Internal endpoint - no auth required.',
   })
   async startMatch(
     @Param('id') matchId: string,
@@ -49,7 +50,7 @@ export class MatchController {
     @Req() request: any,
   ): Promise<MatchStartedDto> {
     const traceId = request.correlationId;
-    return this.matchService.startMatch(matchId, traceId);
+    return this.matchService.startMatchInternal(matchId, traceId);
   }
 
   @Get(':id')
