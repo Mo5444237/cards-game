@@ -1,0 +1,169 @@
+openapi: 3.0.3
+info:
+  title: "Elemental Duel - Cards Service"
+  version: "1.0.0"
+  description: |
+    API for the Cards Service used by the Elemental Duel game.
+    Provides endpoints to list cards, fetch card details and basic health/readiness checks.
+servers:
+  - url: "http://localhost:8000"
+paths:
+  /health:
+    get:
+      summary: "Health check"
+      operationId: getHealth
+      responses:
+        "200":
+          description: "Service health"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+  /ready:
+    get:
+      summary: "Readiness check"
+      operationId: getReady
+      responses:
+        "200":
+          description: "Readiness status. When an error occurs, a status of 'error' with details may be returned in the body (still HTTP 200 as in implementation)."
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ready, error]
+                    example: ready
+                  details:
+                    type: string
+                    nullable: true
+  /cards:
+    get:
+      summary: "List cards"
+      operationId: listCards
+      parameters:
+        - $ref: '#/components/parameters/ElementQuery'
+        - $ref: '#/components/parameters/PowerMinQuery'
+        - $ref: '#/components/parameters/PowerMaxQuery'
+      responses:
+        "200":
+          description: "A paginated list of cards with metadata"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CardList'
+        "422":
+          description: "Validation error (e.g. powerMin > powerMax)"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /cards/{card_id}:
+    get:
+      summary: "Get a single card by id"
+      operationId: getCardById
+      parameters:
+        - name: card_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: "Card details"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Card'
+        "404":
+          description: "Card not found"
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  parameters:
+    ElementQuery:
+      name: element
+      in: query
+      description: "Filter cards by element. Allowed values: FIRE, WATER, EARTH"
+      schema:
+        type: string
+        enum: [FIRE, WATER, EARTH]
+    PowerMinQuery:
+      name: powerMin
+      in: query
+      description: "Minimum power (integer, 1-10)"
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10
+    PowerMaxQuery:
+      name: powerMax
+      in: query
+      description: "Maximum power (integer, 1-10)"
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 10
+  schemas:
+    Card:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "card_123"
+        name:
+          type: string
+          example: "Flame Drake"
+        element:
+          type: string
+          enum: [FIRE, WATER, EARTH]
+          example: FIRE
+        power:
+          type: integer
+          format: int32
+          example: 7
+        imageUrl:
+          type: string
+          format: uri
+          example: "https://cdn.example.com/cards/fire_drake.png"
+        description:
+          type: string
+          example: "A fierce drake breathing molten flames."
+      required: [id, name, element, power, imageUrl]
+    CardList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Card'
+        meta:
+          type: object
+          properties:
+            total:
+              type: integer
+              example: 42
+      required: [data, meta]
+    ErrorObject:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "validation_error"
+        message:
+          type: string
+          example: "powerMin must be <= powerMax"
+      required: [code, message]
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          $ref: '#/components/schemas/ErrorObject'
+      required: [error]
