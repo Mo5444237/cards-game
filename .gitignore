@@ -24,3 +24,6 @@ secrets/
 
 # Test files
 test-integration.js
+test-auth-player.js
+test-auth-matchmaking.js
+test-auth-engine.js

@@ -74,12 +74,13 @@ export class MatchService {
   }
 
   /**
-   * Start a match - transition to SUBSET_SELECTION
+   * Start a match - transition to SUBSET_SELECTION (Internal - no auth)
+   * - Called by Matchmaking Service
    * - Generates draft pool (24 cards: 8 per element)
    * - Initializes draft_pools record
    * - Sets next picker to Player A
    */
-  async startMatch(
+  async startMatchInternal(
     matchId: string,
     traceId?: string,
   ): Promise<MatchStartedDto> {

@@ -6,8 +6,8 @@ RUN pip install --upgrade pip
 # Set work directory
 WORKDIR /app
 
-# Install system dependencies for psycopg2
-RUN apt-get update && apt-get install -y gcc libpq-dev curl && rm -rf /var/lib/apt/lists/*
+# Install system dependencies for psycopg2 and openssl
+RUN apt-get update && apt-get install -y gcc libpq-dev curl openssl && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements and install
 COPY requirements.txt .
@@ -17,8 +17,12 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app.py .
 COPY data_validator.py .
 
+# Copy and set entrypoint
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
 # Expose port
 EXPOSE 5000
 
 # Run the app
-CMD flask run --host=0.0.0.0 --port=5000 --cert=/run/secrets/player-cert --key=/run/secrets/player-key
+ENTRYPOINT ["/entrypoint.sh"]

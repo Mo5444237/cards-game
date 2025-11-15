@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { LobbyStatus } from '@prisma/client';
+import { LobbyStatus, Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import {
   LobbyResponseDto,
@@ -219,6 +219,53 @@ export class LobbyService {
       ownerId: lobby.ownerId,
       players: lobby.players.map((p) => p.playerId),
     });
+  }
+
+  async listLobbies(
+    userId: string,
+    statusFilter?: string,
+    traceId?: string,
+  ): Promise<LobbyResponseDto[]> {
+    this.logger.debug(`[${traceId}] Listing lobbies for user ${userId}`);
+
+    // Build filter criteria
+    const where: Prisma.LobbyWhereInput = {};
+
+    // Filter by status if provided
+    if (statusFilter) {
+      const statusValues = statusFilter
+        .split(',')
+        .map((s) => s.trim().toUpperCase()) as LobbyStatus[];
+      where.status = { in: statusValues };
+    } else {
+      // By default, only show OPEN and FULL lobbies (not cancelled or started)
+      where.status = { in: [LobbyStatus.OPEN, LobbyStatus.FULL] };
+    }
+
+    // Get all matching lobbies with players
+    const lobbies = await this.prisma.lobby.findMany({
+      where,
+      include: {
+        players: true,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+      take: 50, // Limit to 50 most recent lobbies
+    });
+
+    // Map to response DTOs
+    return lobbies.map(
+      (lobby) =>
+        new LobbyResponseDto({
+          lobbyId: lobby.id,
+          status: lobby.status,
+          ownerId: lobby.ownerId,
+          players: lobby.players.map((p) => p.playerId),
+          createdAt: lobby.createdAt.toISOString(),
+          updatedAt: lobby.updatedAt.toISOString(),
+        }),
+    );
   }
 
   async getLobbyDetails(
