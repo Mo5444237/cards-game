@@ -69,9 +69,6 @@ COPY --from=build /app/prisma ./prisma
 # Copy OpenAPI specification for Swagger UI
 COPY --chown=nestjs:nodejs openapi.yaml ./openapi.yaml
 
-# Copy additional files
-COPY --chown=nestjs:nodejs .env.example ./.env.example
-
 # Switch to non-root user
 USER nestjs
 
