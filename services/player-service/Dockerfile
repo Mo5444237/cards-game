@@ -19,6 +19,7 @@ COPY data_validator.py .
 
 # Copy and set entrypoint
 COPY entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 # Expose port
