@@ -1,0 +1,61 @@
+{
+	"id": "{{guid}}",
+	"name": "Card Game Environment",
+	"values": [
+		{
+			"key": "auth_base_url",
+			"value": "http://localhost/auth",
+			"enabled": true
+		},
+		{
+			"key": "matchmaking_base_url",
+			"value": "http://localhost/api/lobbies",
+			"enabled": true
+		},
+		{
+			"key": "engine_base_url",
+			"value": "http://localhost/api/matches",
+			"enabled": true
+		},
+		{
+			"key": "cards_base_url",
+			"value": "http://localhost/api/cards",
+			"enabled": true
+		},
+		{
+			"key": "player_password",
+			"value": "SecurePass123!",
+			"enabled": true
+		},
+		{
+			"key": "player_a_email",
+			"value": "",
+			"enabled": true
+		},
+		{
+			"key": "player_b_email",
+			"value": "",
+			"enabled": true
+		},
+		{
+			"key": "player_a_id",
+			"value": "",
+			"enabled": true
+		},
+		{
+			"key": "player_b_id",
+			"value": "",
+			"enabled": true
+		},
+		{
+			"key": "player_a_token",
+			"value": "",
+			"enabled": true
+		},
+		{
+			"key": "player_b_token",
+			"value": "",
+			"enabled": true
+		}
+	]
+}

@@ -261,7 +261,7 @@ def token():
         "tokenType": "Bearer",
         "expiresIn": TOKEN_EXPIRATION_TIME,
         "refreshToken": opaque
-    }), 201
+    }), 200
 
 @app.route('/auth/refresh', methods=['POST'])
 def refresh():
