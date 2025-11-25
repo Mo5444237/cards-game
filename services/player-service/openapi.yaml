@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: Player Service API
+  version: 1.0.0
+  description: Manages player profiles, public data and internal user synchronization.
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    PlayerPublic:
+      type: object
+      properties:
+        id:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        countryCode:
+          type: string
+          nullable: true
+
+    PlayerFull:
+      type: object
+      properties:
+        id:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        countryCode:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    InternalUserCreatedRequest:
+      type: object
+      required:
+        - userId
+        - email
+        - displayName
+      properties:
+        userId:
+          type: string
+        email:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+          nullable: true
+        countryCode:
+          type: string
+          nullable: true
+
+    PlayerUpdateRequest:
+      type: object
+      properties:
+        email:
+          type: string
+        displayName:
+          type: string
+        avatarUrl:
+          type: string
+        countryCode:
+          type: string
+
+paths:
+  /players/{uuid}/public:
+    get:
+      summary: Get public player information
+      tags: [Players]
+      parameters:
+        - name: uuid
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Public player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerPublic'
+        "404":
+          description: Player not found
+
+  /internal/on-user-created:
+    post:
+      summary: Sync user creation event from Auth Service
+      tags: [Internal]
+      description: This endpoint is internal and requires a signed JWT from the Auth Service.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InternalUserCreatedRequest'
+      responses:
+        "201":
+          description: Player created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerFull'
+        "200":
+          description: Player updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerFull'
+        "400":
+          description: Missing required fields
+        "401":
+          description: Invalid or missing JWT
+        "422":
+          description: Validation error
+
+  /players/me:
+    get:
+      summary: Get authenticated player's profile
+      tags: [Players]
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Full player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerFull'
+        "401":
+          description: Invalid or missing JWT
+        "404":
+          description: Player not found
+
+    patch:
+      summary: Update authenticated player's profile
+      tags: [Players]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayerUpdateRequest'
+      responses:
+        "200":
+          description: Updated player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerFull'
+        "401":
+          description: Invalid or missing JWT
+        "422":
+          description: Validation error
+
+  /api/health:
+    get:
+      summary: Health check
+      tags: [System]
+      responses:
+        "200":
+          description: Service and database healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: ok
+                  database:
+                    type: string
+                    example: connected
+        "500":
+          description: Database error
