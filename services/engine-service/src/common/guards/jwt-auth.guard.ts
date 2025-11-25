@@ -112,7 +112,7 @@ export class JwtAuthGuard implements CanActivate, OnModuleInit {
     const exponentHex = exponent.toString('hex');
 
     // Simple RSA public key construction
-    // In production, consider using a library like node-jose or jwk-to-pem
+    // Just for lab purposes; in real-world case use a library like node-jose or similar
     const asn1Header =
       '30820122300d06092a864886f70d01010105000382010f003082010a0282010100';
     const asn1Footer = '0203' + ('000000' + exponentHex).slice(-6);
@@ -168,6 +168,7 @@ export class JwtAuthGuard implements CanActivate, OnModuleInit {
       // Verify JWT with public key
       const decoded = jwt.verify(token, this.publicKey, {
         algorithms: ['RS256'],
+        issuer: 'auth-service',
       });
 
       if (typeof decoded === 'string') {

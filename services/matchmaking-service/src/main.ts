@@ -8,7 +8,19 @@ import { AppModule } from './app.module';
 import { CorrelationIdInterceptor } from './common/interceptors';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const keyPath = process.env.TLS_KEY_PATH || '/app/keys/matchmaking-key.pem';
+  const certPath =
+    process.env.TLS_CERT_PATH || '/app/keys/matchmaking-cert.pem';
+
+  const httpsOptions = {
+    key: fs.readFileSync(keyPath),
+    cert: fs.readFileSync(certPath),
+  };
+
+  const app = await NestFactory.create(AppModule, {
+    httpsOptions,
+  });
+
   const logger = new Logger('Bootstrap');
 
   // Global interceptors
@@ -42,17 +54,13 @@ async function bootstrap() {
   await app.listen(port);
 
   logger.log(
-    `🚀 Matchmaking Service is running on: http://localhost:${port}/api`,
+    `Matchmaking Service is running on: https://localhost:${port}/api`,
   );
-  logger.log(`📊 Health check available at: http://localhost:${port}/health`);
-  logger.log(
-    `📚 API Documentation (Swagger UI): http://localhost:${port}/api-docs`,
-  );
+  logger.log(`Health check available at: https://localhost:${port}/health`);
+  logger.log(`API Documentation: https://localhost:${port}/api-docs`);
 }
 
-/**
- * Setup Swagger UI documentation
- */
+// Setup Swagger UI documentation
 function setupSwagger(app: INestApplication, logger: Logger) {
   try {
     // Try to load the existing openapi.yaml file
@@ -73,10 +81,10 @@ function setupSwagger(app: INestApplication, logger: Logger) {
         },
       });
 
-      logger.log('✅ Swagger UI loaded from openapi.yaml');
+      logger.log('Swagger UI loaded from openapi.yaml');
     } else {
       // Fallback: Generate documentation from decorators
-      logger.warn('⚠️  openapi.yaml not found, generating from decorators');
+      logger.warn('openapi.yaml not found, generating from decorators');
 
       const config = new DocumentBuilder()
         .setTitle('Matchmaking Service API')
@@ -85,8 +93,8 @@ function setupSwagger(app: INestApplication, logger: Logger) {
         )
         .setVersion('1.0.0')
         .addBearerAuth()
-        .addServer('http://localhost:3001/api', 'Local development')
-        .addServer('http://matchmaking-service:3001/api', 'Docker network')
+        .addServer('https://localhost:3001/api', 'Local development')
+        .addServer('https://matchmaking-service:3001/api', 'Docker network')
         .build();
 
       const document = SwaggerModule.createDocument(app, config);

@@ -8,7 +8,21 @@ import { AppModule } from './app.module';
 import { CorrelationIdInterceptor } from './common/interceptors';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const certPath =
+    process.env.HTTPS_CERT_PATH ||
+    path.join(__dirname, '..', 'keys', 'engine-cert.pem');
+  const keyPath =
+    process.env.HTTPS_KEY_PATH ||
+    path.join(__dirname, '..', 'keys', 'engine-key.pem');
+
+  const httpsOptions = {
+    key: fs.readFileSync(keyPath),
+    cert: fs.readFileSync(certPath),
+  };
+
+  const app = await NestFactory.create(AppModule, {
+    httpsOptions,
+  });
   const logger = new Logger('Bootstrap');
 
   // Global interceptors
@@ -41,10 +55,10 @@ async function bootstrap() {
   const port = process.env.PORT || 3002;
   await app.listen(port);
 
-  logger.log(`Engine Service is running on: http://localhost:${port}/api`);
-  logger.log(`Health check available at: http://localhost:${port}/health`);
+  logger.log(`Engine Service is running on: https://localhost:${port}/api`);
+  logger.log(`Health check available at: https://localhost:${port}/health`);
   logger.log(
-    `API Documentation (Swagger UI): http://localhost:${port}/api-docs`,
+    `API Documentation (Swagger UI): https://localhost:${port}/api-docs`,
   );
 }
 

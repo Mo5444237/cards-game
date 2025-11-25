@@ -47,8 +47,8 @@ RUN npm run build
 # Stage 3: Production
 FROM node:22-alpine AS production
 
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
+# Install dumb-init AND openssl for cert generation
+RUN apk add --no-cache dumb-init openssl
 
 WORKDIR /app
 
@@ -64,28 +64,30 @@ COPY --from=dependencies --chown=nestjs:nodejs /app/package*.json ./
 COPY --from=build --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=build --chown=nestjs:nodejs /app/prisma ./prisma
 
-# Copy migration scripts
-COPY --chown=nestjs:nodejs prisma/migrations ./prisma/migrations
+# (Optional) you can remove this extra copy if it's redundant:
+# COPY --chown=nestjs:nodejs prisma/migrations ./prisma/migrations
 
-# Create directories for keys (if needed)
-RUN mkdir -p keys && chown nestjs:nodejs keys
+# Create keys dir (entrypoint will also ensure this)
+RUN mkdir -p /app/keys && chown -R nestjs:nodejs /app/keys
 
-# Set environment
+# Copy entrypoint
+COPY --chown=nestjs:nodejs entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
 ENV NODE_ENV=production
 ENV PORT=3002
+ENV HTTPS_CERT_PATH=/app/keys/engine-cert.pem
+ENV HTTPS_KEY_PATH=/app/keys/engine-key.pem
 
 # Switch to non-root user
 USER nestjs
 
-# Expose port
 EXPOSE 3002
 
 # Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-    CMD node -e "require('http').get('http://localhost:3002/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
+HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
+    CMD curl -k -sf https://localhost:3002/health/ready > /dev/null || exit 1
 
-# Use dumb-init to handle signals properly
-ENTRYPOINT ["dumb-init", "--"]
+# Use dumb-init + entrypoint
+ENTRYPOINT ["dumb-init", "--", "/entrypoint.sh"]
 
-# Start the application with automatic migrations
-CMD ["sh", "-c", "npx prisma migrate deploy && node dist/main"]

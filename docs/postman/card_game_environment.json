@@ -4,22 +4,22 @@
 	"values": [
 		{
 			"key": "auth_base_url",
-			"value": "http://localhost/auth",
+			"value": "https://localhost/auth",
 			"enabled": true
 		},
 		{
 			"key": "matchmaking_base_url",
-			"value": "http://localhost/api/lobbies",
+			"value": "https://localhost/api/lobbies",
 			"enabled": true
 		},
 		{
 			"key": "engine_base_url",
-			"value": "http://localhost/api/matches",
+			"value": "https://localhost/api/matches",
 			"enabled": true
 		},
 		{
 			"key": "cards_base_url",
-			"value": "http://localhost/api/cards",
+			"value": "https://localhost/api/cards",
 			"enabled": true
 		},
 		{

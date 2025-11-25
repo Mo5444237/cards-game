@@ -109,9 +109,6 @@ export class IdempotencyMiddleware implements NestMiddleware {
     next();
   }
 
-  /**
-   * Remove expired entries from cache
-   */
   private cleanupExpired(): void {
     const now = Date.now();
     for (const [key, value] of this.cache.entries()) {
@@ -121,9 +118,6 @@ export class IdempotencyMiddleware implements NestMiddleware {
     }
   }
 
-  /**
-   * Clear all cached responses (useful for testing)
-   */
   clearCache(): void {
     this.cache.clear();
   }

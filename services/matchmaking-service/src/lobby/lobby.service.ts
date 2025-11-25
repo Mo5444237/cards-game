@@ -42,7 +42,7 @@ export class LobbyService {
   ): Promise<LobbyCreatedDto> {
     this.logger.log(`[${traceId}] Creating lobby for user: ${userId}`);
 
-    // Optional: Check if user is already in an active lobby
+    // Check if user is already in an active lobby
     const existingLobby = await this.findUserActiveLobby(userId);
     if (existingLobby) {
       throw new AlreadyInLobbyException(existingLobby.id, traceId);
