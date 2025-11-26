@@ -40,9 +40,9 @@ export class PrismaService
   async onModuleInit() {
     try {
       await this.$connect();
-      this.logger.log('✅ Database connected successfully');
+      this.logger.log('Database connected successfully');
     } catch (error) {
-      this.logger.error('❌ Failed to connect to database', error);
+      this.logger.error('Failed to connect to database', error);
       throw error;
     }
   }
@@ -50,28 +50,5 @@ export class PrismaService
   async onModuleDestroy() {
     await this.$disconnect();
     this.logger.log('Database disconnected');
-  }
-
-  /**
-   * Clean database helper for testing
-   * WARNING: Only use in test environment!
-   */
-  async cleanDatabase() {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('Cannot clean database in production!');
-    }
-
-    const models = Reflect.ownKeys(this).filter(
-      (key) => typeof key === 'string' && key[0] !== '_' && key[0] !== '$',
-    );
-
-    return Promise.all(
-      models.map((modelKey) => {
-        const model = this[modelKey as keyof this];
-        if (model && typeof model === 'object' && 'deleteMany' in model) {
-          return (model as any).deleteMany();
-        }
-      }),
-    );
   }
 }

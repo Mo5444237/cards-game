@@ -55,6 +55,7 @@ services:
         container_name: gateway
         ports:
             - "80:80"
+            - "443:443"
         depends_on:
             auth-service:
                 condition: service_healthy
@@ -62,7 +63,7 @@ services:
             - cards-game-network
         restart: unless-stopped
         healthcheck:
-            test: ["CMD", "curl", "-f", "http://localhost/health"]
+            test: ["CMD", "curl", "-f", "https://localhost/health"]
             interval: 10s
             timeout: 3s
             start_period: 5s
@@ -138,6 +139,8 @@ services:
                 condition: service_healthy
             cards-service:
                 condition: service_healthy
+            auth-service:
+                condition: service_healthy
         networks:
             - cards-game-network
         restart: unless-stopped
@@ -146,10 +149,11 @@ services:
                 [
                     "CMD",
                     "wget",
+                    "--no-check-certificate",
                     "--quiet",
                     "--tries=1",
                     "--spider",
-                    "http://localhost:3002/api/health",
+                    "https://localhost:3002/api/health/ready",
                 ]
             interval: 30s
             timeout: 10s
@@ -192,7 +196,7 @@ services:
             DATABASE_URL: postgresql://matchmaking_user:matchmaking_pass@matchmaking-db:5432/matchmaking_db
             PORT: 3001
             NODE_ENV: development
-            ENGINE_SERVICE_URL: http://engine-service:3002/api
+            ENGINE_SERVICE_URL: https://engine-service:3002/api
             # JWT
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
             INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem
@@ -204,6 +208,8 @@ services:
                 condition: service_healthy
             engine-service:
                 condition: service_healthy
+            auth-service:
+                condition: service_healthy
         networks:
             - cards-game-network
         restart: unless-stopped
@@ -211,9 +217,12 @@ services:
             test:
                 [
                     "CMD",
-                    "node",
-                    "-e",
-                    "require('http').get('http://localhost:3001/api/health/ready', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})",
+                    "wget",
+                    "--no-check-certificate",
+                    "--quiet",
+                    "--tries=1",
+                    "--spider",
+                    "https://localhost:3001/api/health/ready",
                 ]
             interval: 30s
             timeout: 10s

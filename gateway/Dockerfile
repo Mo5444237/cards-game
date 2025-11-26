@@ -1,17 +1,24 @@
 FROM nginx:alpine
 
-# Install curl for health checks
-RUN apk add --no-cache curl
+# Install curl for health checks and openssl for self-signed certs
+RUN apk add --no-cache curl openssl
+
+# Create directory for certificates
+RUN mkdir -p /etc/nginx/certs
 
 # Copy nginx configuration
 COPY nginx.conf /etc/nginx/nginx.conf
 
-# Expose port 80
-EXPOSE 80
+# Copy entrypoint script
+COPY entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 
-# Health check using curl
+# Expose HTTP and HTTPS
+EXPOSE 80 443
+
+# Health check using HTTP /health (no TLS, used only internally)
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
     CMD curl -f http://localhost/health || exit 1
 
-# Run nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Run custom entrypoint (will generate certs then start nginx)
+CMD ["/entrypoint.sh"]

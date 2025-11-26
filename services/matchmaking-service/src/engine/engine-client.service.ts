@@ -37,9 +37,6 @@ export class EngineClientService {
       'http://engine-service:3002/api';
   }
 
-  /**
-   * Create a new match in the Engine Service
-   */
   async createMatch(
     playerAId: string,
     playerBId: string,
@@ -74,9 +71,6 @@ export class EngineClientService {
     }
   }
 
-  /**
-   * Start a match in the Engine Service
-   */
   async startMatch(
     matchId: string,
     correlationId?: string,
@@ -110,9 +104,6 @@ export class EngineClientService {
     }
   }
 
-  /**
-   * Retry logic with exponential backoff
-   */
   private async retryRequest<T>(
     requestFn: () => Promise<{ data: T }>,
     correlationId?: string,
@@ -145,9 +136,6 @@ export class EngineClientService {
     throw new Error(lastError?.message || 'Request failed after retries');
   }
 
-  /**
-   * Build headers for Engine Service requests
-   */
   private buildHeaders(
     correlationId?: string,
     idempotencyKey?: string,
@@ -170,9 +158,6 @@ export class EngineClientService {
     return headers;
   }
 
-  /**
-   * Check if error is a client error (4xx)
-   */
   private isClientError(error: unknown): boolean {
     if (error && typeof error === 'object' && 'response' in error) {
       const axiosError = error as AxiosError;
@@ -185,9 +170,6 @@ export class EngineClientService {
     return false;
   }
 
-  /**
-   * Handle and transform errors
-   */
   private handleError(
     error: unknown,
     operation: string,
@@ -220,9 +202,6 @@ export class EngineClientService {
     );
   }
 
-  /**
-   * Sleep helper for retry delay
-   */
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
