@@ -74,6 +74,7 @@ RUN mkdir -p /app/keys && chown -R nestjs:nodejs /app/keys
 
 # Copy entrypoint
 COPY --chown=nestjs:nodejs entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 # Switch to non-root user

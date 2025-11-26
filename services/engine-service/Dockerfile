@@ -64,14 +64,12 @@ COPY --from=dependencies --chown=nestjs:nodejs /app/package*.json ./
 COPY --from=build --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=build --chown=nestjs:nodejs /app/prisma ./prisma
 
-# (Optional) you can remove this extra copy if it's redundant:
-# COPY --chown=nestjs:nodejs prisma/migrations ./prisma/migrations
-
 # Create keys dir (entrypoint will also ensure this)
 RUN mkdir -p /app/keys && chown -R nestjs:nodejs /app/keys
 
 # Copy entrypoint
 COPY --chown=nestjs:nodejs entrypoint.sh /entrypoint.sh
+RUN sed -i 's/\r$//' /entrypoint.sh
 RUN chmod +x /entrypoint.sh
 
 ENV NODE_ENV=production

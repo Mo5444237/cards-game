@@ -14,10 +14,10 @@ That's it! All services will start automatically and generate their own certific
 
 ## Services
 
--   **Gateway** - http://localhost (port 80)
+-   **Gateway** - https://localhost
 -   **Cards Service** - http://localhost:3000
--   **Matchmaking Service** - http://localhost:3001
--   **Engine Service** - http://localhost:3002
+-   **Matchmaking Service** - https://localhost:3001
+-   **Engine Service** - https://localhost:3002
 -   **Player Service** - https://localhost:3004
 -   **Auth Service** - https://localhost:3005
 
