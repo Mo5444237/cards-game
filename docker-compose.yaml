@@ -83,8 +83,11 @@ services:
         healthcheck:
             test:
                 [
-                    "CMD-SHELL",
-                    'python -c "import http.client; conn = http.client.HTTPConnection(''localhost'', 8000); conn.request(''GET'', ''/health''); r = conn.getresponse(); exit(0 if r.status == 200 else 1)"',
+                    "CMD",
+                    "curl",
+                    "-k",
+                    "-f",
+                    "https://127.0.0.1:8000/health",
                 ]
             interval: 30s
             timeout: 10s
@@ -123,7 +126,7 @@ services:
             DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
             PORT: 3002
             NODE_ENV: development
-            CARDS_SERVICE_URL: http://cards-service:8000
+            CARDS_SERVICE_URL: https://cards-service:8000
             USE_MOCK_CARDS: "false"
             # Mock mode flags for other services
             MOCK_HISTORY: "true"
@@ -134,6 +137,8 @@ services:
             JWKS_URL: https://auth-service:5000/auth/.well-known/jwks.json
             # Logging
             LOG_LEVEL: debug
+            # Accept self-signed certificates for internal service calls in development
+            NODE_TLS_REJECT_UNAUTHORIZED: "0"
         depends_on:
             engine-db:
                 condition: service_healthy

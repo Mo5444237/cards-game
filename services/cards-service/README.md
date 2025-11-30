@@ -38,12 +38,14 @@ docker-compose up
 
 Wait until the application is built, then you will be able to access it through :
 ```
-http://localhost:8000/
+https://localhost:8000/
 ```
+
+Note: in development the service runs using a self-signed certificate (generated at container startup). Browsers will show a warning — you can either add an exception or call the API with a client that skips verification (curl -k).
 
 To check if everything is working 
 ```
-http://localhost:8000/ready
+https://localhost:8000/ready
 ```
 -> if no error everything is good
 
@@ -86,7 +88,7 @@ Or directly for a specific card :
 ### Example 1
 **Search :**
 
-*`http://localhost:8000/cards?element=WATER`*
+*`https://localhost:8000/cards?element=WATER`*
 
 **Return :**
 
@@ -97,7 +99,7 @@ Or directly for a specific card :
 ### Example 2
 **Search :**
 
-*`http://localhost:8000/cards?powerMin=9*`
+*`https://localhost:8000/cards?powerMin=9*`
 
 **Return :**
 
@@ -108,7 +110,7 @@ Or directly for a specific card :
 ### Example 3
 **Search :**
 
-*`http://localhost:8000/cards?element=EARTH&powerMax=1`*
+*`https://localhost:8000/cards?element=EARTH&powerMax=1`*
 
 **Return :**
 
@@ -119,7 +121,7 @@ Or directly for a specific card :
 ### Example 4
 **Search :**
 
-*`http://localhost:8000/cards/F2`*
+*`https://localhost:8000/cards/F2`*
 
 **Return :**
 

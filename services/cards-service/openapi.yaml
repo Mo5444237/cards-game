@@ -6,7 +6,7 @@ info:
     API for the Cards Service used by the Elemental Duel game.
     Provides endpoints to list cards, fetch card details and basic health/readiness checks.
 servers:
-  - url: "http://localhost:8000"
+  - url: "https://localhost:8000"
 paths:
   /health:
     get:
