@@ -43,6 +43,13 @@ https://localhost:8000/
 
 Note: in development the service runs using a self-signed certificate (generated at container startup). Browsers will show a warning — you can either add an exception or call the API with a client that skips verification (curl -k).
 
+Security: The service now runs as a non-root system user inside the container:
+
+- user: `cards` (uid=1001)
+- group: `cards` (gid=1001)
+
+Files under `/app` and the service `entrypoint.sh` are owned by the `cards` user so the process is run with least privileges. This is applied in the Dockerfile.
+
 To check if everything is working 
 ```
 https://localhost:8000/ready
