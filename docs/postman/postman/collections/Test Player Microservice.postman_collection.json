@@ -1,0 +1,89 @@
+{
+  "info": {
+    "_postman_id": "a676682d-5414-464b-b4a5-e2df80016b18",
+    "name": "Test Player Microservice",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "49702287",
+    "_collection_link": "https://ramy2000jk-2663491.postman.co/workspace/053173a2-a38a-4e6f-8703-34b28497eb0e/collection/49702287-a676682d-5414-464b-b4a5-e2df80016b18?action=share&source=collection_link&creator=49702287"
+  },
+  "item": [
+    {
+      "name": "Health of Player Service(VALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "10eb30d5-2823-4793-b0b0-bd1c3afc0cb8",
+            "exec": [
+              "pm.test(\"Status is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Player service health payload is OK\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.status).to.eql(\"ok\");",
+              "    pm.expect(json.database).to.eql(\"connected\");",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "ef7e235c-c3ab-4187-8d52-6747aefde392",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{gateway_base_url}}/api/health/player",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "api",
+            "health",
+            "player"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Player Route (INVALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "267ac10e-158d-4bd8-8ee9-1c80591c68d0",
+            "exec": [
+              "pm.test(\"Status is 404 for unsupported player route\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "969ee3f7-d960-413e-8c94-3fc70ffc9804",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{gateway_base_url}}/players",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "players"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

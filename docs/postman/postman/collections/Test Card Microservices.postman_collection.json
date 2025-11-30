@@ -1,0 +1,138 @@
+{
+  "info": {
+    "_postman_id": "86e38de5-dce2-4d4f-bac3-73256ed6d544",
+    "name": "Test Card Microservices",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "49702287",
+    "_collection_link": "https://ramy2000jk-2663491.postman.co/workspace/053173a2-a38a-4e6f-8703-34b28497eb0e/collection/49702287-86e38de5-dce2-4d4f-bac3-73256ed6d544?action=share&source=collection_link&creator=49702287"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "id": "c9d00dab-844d-4c83-bb3e-7af71bfa1ac0",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"refreshToken\": \"21625dd4-6881-4dd9-bfaf-c4c73f05ec71\"\n}"
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/api/health/cards\n",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "api",
+            "health",
+            "cards\n"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Test Listing Card (VALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "b9b4130c-1ac4-48ec-a164-1b2eb5e03c18",
+            "exec": [
+              "pm.test(\"Status is 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Response contains data array\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.property(\"data\");",
+              "    pm.expect(Array.isArray(json.data)).to.be.true;",
+              "});",
+              "",
+              "pm.test(\"Array has at least 1 card\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.data.length).to.be.above(0);",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "f2bd209d-3581-4cd0-a0a0-a7373e0527d6",
+      "protocolProfileBehavior": {
+        "disableBodyPruning": true
+      },
+      "request": {
+        "method": "GET",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/api/cards",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "api",
+            "cards"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Test Listing Card (INVALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "3066c501-9ab2-44fb-ba21-3988657354ac",
+            "exec": [
+              "pm.test(\"Status is 404 for invalid route\", function () {",
+              "    pm.response.to.have.status(404);",
+              "});",
+              "",
+              "pm.test(\"Response contains an error message\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.property(\"error\");",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "628221e1-e628-42ab-9f78-e03ddb545d2b",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{gateway_base_url}}/api/card",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "api",
+            "card"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

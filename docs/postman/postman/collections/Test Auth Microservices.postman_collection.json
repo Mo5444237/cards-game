@@ -1,0 +1,294 @@
+{
+  "info": {
+    "_postman_id": "57c4e106-a440-42aa-972a-1fff8d11a435",
+    "name": "Test Auth Microservices",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "49702287",
+    "_collection_link": "https://ramy2000jk-2663491.postman.co/workspace/053173a2-a38a-4e6f-8703-34b28497eb0e/collection/49702287-57c4e106-a440-42aa-972a-1fff8d11a435?action=share&source=collection_link&creator=49702287"
+  },
+  "item": [
+    {
+      "name": "Health Check",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "35ede152-1749-4e6b-9183-c9ca87e016f2",
+            "exec": [
+              "pm.test(\"Auth health via gateway returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Auth health body has status ok\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json.status).to.eql(\"ok\");",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "bf89d044-25a8-492f-a50c-8c01b6597be1",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{gateway_base_url}}/api/health/auth",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "api",
+            "health",
+            "auth"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Register (VALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "fe16c598-461f-44c9-bfbe-9b5655499582",
+            "exec": [
+              "pm.test(\"Valid register returns 201 or 200\", function () {",
+              "    pm.expect(pm.response.code).to.be.oneOf([200, 201]);",
+              "});",
+              "",
+              "pm.test(\"Register response has user id\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.any.keys('id', 'userId', 'playerId');",
+              "});",
+              "",
+              "pm.test(\"Store auth_test_user_id for later\", function () {",
+              "    const json = pm.response.json();",
+              "    const id = json.id || json.userId || json.playerId;",
+              "    pm.environment.set(\"auth_test_user_id\", id);",
+              "});",
+              "",
+              "",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "id": "1fbf6b42-b00a-4f1f-ad7a-c4acc50b68d2",
+            "exec": [
+              "pm.environment.set(\"auth_test_email\", `test${Date.now()}@example.com`);",
+              "pm.environment.set(\"auth_test_pass\", \"Test1234!\");",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "d133c09c-5a36-4c4b-a0c9-e457d857dace",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\":\"{{auth_test_email}}\",\n  \"password\":\"{{auth_test_pass}}\",\n  \"displayName\": \"ramygh\"\n}\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/auth/register",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "auth",
+            "register"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Register (INVALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "3472c6a5-b9f3-4b8a-897c-e2c89cb70ae9",
+            "exec": [
+              "pm.test(\"Invalid register is not 2xx\", function () {",
+              "    pm.expect(pm.response.code).to.not.be.within(200, 299);",
+              "});",
+              "",
+              "pm.test(\"Invalid register returns client error (4xx)\", function () {",
+              "    pm.expect(pm.response.code).to.be.within(400, 499);",
+              "});",
+              "",
+              "pm.test(\"Invalid register returns a non-empty error body\", function () {",
+              "    const text = pm.response.text();",
+              "    pm.expect(text.length).to.be.greaterThan(0);",
+              "});",
+              "",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "61c59439-3a65-4615-a0f9-e481adf7d543",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "\"email\": \"not-an-email\",\n  \"password\": \"123\",\n  \"displayName\": \"bad\"",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/auth/register",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "auth",
+            "register"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Login / Token (VALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "559fca3b-28fb-4612-b429-a6f43366d5e1",
+            "exec": [
+              "pm.test(\"Login returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "",
+              "pm.test(\"Login response has access and refresh tokens\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.property(\"accessToken\");",
+              "    pm.expect(json).to.have.property(\"refreshToken\");",
+              "});",
+              "",
+              "pm.test(\"Store tokens in environment\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.environment.set(\"accessToken\", json.accessToken);",
+              "    pm.environment.set(\"refreshToken\", json.refreshToken);",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "c85b2ba9-4612-48ff-9804-a855a1ae7bcb",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{auth_test_email}}\",\n  \"password\": \"{{auth_test_pass}}\"\n}\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/auth/token",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "auth",
+            "token"
+          ]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Login / Token (INVALID)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "id": "559fca3b-28fb-4612-b429-a6f43366d5e1",
+            "exec": [
+              "pm.test(\"Login with invalid credentials returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "",
+              "pm.test(\"Response has an error message\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.have.property(\"error\");",
+              "    pm.expect(json.error).to.eql(\"Invalid credentials.\");",
+              "});",
+              "",
+              "pm.test(\"No tokens are returned\", function () {",
+              "    const json = pm.response.json();",
+              "    pm.expect(json).to.not.have.property(\"accessToken\");",
+              "    pm.expect(json).to.not.have.property(\"refreshToken\");",
+              "});",
+              ""
+            ],
+            "type": "text/javascript",
+            "packages": {},
+            "requests": {}
+          }
+        }
+      ],
+      "id": "857cca10-212e-4bc3-b3ed-aa62986ce9a7",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{auth_test_email}}\",\n  \"password\": \"WrongPassword123!\"\n}\n\n",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{gateway_base_url}}/auth/token",
+          "host": [
+            "{{gateway_base_url}}"
+          ],
+          "path": [
+            "auth",
+            "token"
+          ]
+        }
+      },
+      "response": []
+    }
+  ]
+}

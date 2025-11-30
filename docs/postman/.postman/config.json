@@ -1,0 +1,18 @@
+{
+  "workspace": {
+    "id": "053173a2-a38a-4e6f-8703-34b28497eb0e"
+  },
+  "entities": {
+    "collections": [
+      "../postman/collections/Test Player Microservice.postman_collection.json",
+      "../postman/collections/Test Card Microservices.postman_collection.json",
+      "../postman/collections/Test Auth Microservices.postman_collection.json"
+    ],
+    "environments": [
+      "../postman/environments/Test Microservices.postman_environment.json"
+    ],
+    "specs": [],
+    "flows": [],
+    "globals": []
+  }
+}
