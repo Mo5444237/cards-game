@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Match {
+  id        String      @id @default(uuid())
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  playerAId String
+  playerBId String
+
+  winnerId  String?
+  scoreA    Int
+  scoreB    Int
+
+  status    MatchStatus @default(COMPLETED)
+
+  turns     TurnEvent[]
+
+  @@index([playerAId])
+  @@index([playerBId])
+  @@index([createdAt])
+}
+
+enum MatchStatus {
+  COMPLETED
+  ABORTED
+}
+
+model TurnEvent {
+  id        String      @id @default(uuid())
+  createdAt DateTime    @default(now())
+
+  matchId   String
+  match     Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  turnNo    Int
+  playerACard String
+  playerBCard String
+  outcome   TurnOutcome
+
+  @@unique([matchId, turnNo])
+  @@index([matchId])
+}
+
+enum TurnOutcome {
+  A_WINS
+  B_WINS
+  DRAW
+}
+
+model IdempotencyRecord {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  
+  idempotencyKey String @unique
+  matchId        String
+  operation      String
+  
+  @@index([idempotencyKey])
+  @@index([matchId])
+}

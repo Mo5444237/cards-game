@@ -195,6 +195,8 @@ export class GameplayService {
         // Emit turn event to History service
         await this.emitTurnEvent(
           matchId,
+          match.playerAId,
+          match.playerBId,
           match.currentTurn,
           playerACardId,
           playerBCardId,
@@ -230,6 +232,17 @@ export class GameplayService {
             matchId,
             match.playerAId,
             match.playerBId,
+            newPlayerAScore,
+            newPlayerBScore,
+            traceId,
+          );
+
+          // Emit match summary to History service
+          await this.emitMatchSummary(
+            matchId,
+            match.playerAId,
+            match.playerBId,
+            winnerId,
             newPlayerAScore,
             newPlayerBScore,
             traceId,
@@ -368,6 +381,8 @@ export class GameplayService {
    */
   private async emitTurnEvent(
     matchId: string,
+    playerAId: string,
+    playerBId: string,
     turnNumber: number,
     playerACardId: string,
     playerBCardId: string,
@@ -375,15 +390,19 @@ export class GameplayService {
     traceId: string,
   ): Promise<void> {
     try {
+      // Generate unique idempotency key for this specific turn
+      const turnIdempotencyKey = `${traceId}-turn-${turnNumber}`;
       await this.historyClient.emitTurnEvent(
         {
           matchId,
+          playerAId,
+          playerBId,
           turnNo: turnNumber,
           playerACard: playerACardId,
           playerBCard: playerBCardId,
           outcome,
         },
-        traceId,
+        turnIdempotencyKey,
       );
     } catch (error) {
       const errorMessage =
@@ -434,7 +453,60 @@ export class GameplayService {
       this.logger.warn(
         `Failed to emit match result for match ${matchId}: ${errorMessage}`,
       );
-      // Don't throw - event emission is non-critical
+    }
+  }
+
+  /**
+   * Emit match summary to History service
+   */
+  private async emitMatchSummary(
+    matchId: string,
+    playerAId: string,
+    playerBId: string,
+    winnerId: string | null,
+    scoreA: number,
+    scoreB: number,
+    traceId: string,
+  ): Promise<void> {
+    try {
+      const allTurns = await this.prisma.turn.findMany({
+        where: {
+          matchId,
+          outcome: { not: null }, // Only include resolved turns
+        },
+        orderBy: { turnNo: 'asc' },
+      });
+
+      const turns = allTurns.map((turn) => ({
+        matchId: turn.matchId,
+        playerAId,
+        playerBId,
+        turnNo: turn.turnNo,
+        playerACard: turn.cardA || '',
+        playerBCard: turn.cardB || '',
+        outcome: turn.outcome as 'A_WINS' | 'B_WINS' | 'DRAW',
+      }));
+
+      // Generate unique idempotency key for match summary
+      const summaryIdempotencyKey = `${matchId}-summary`;
+      await this.historyClient.emitMatchSummary(
+        {
+          matchId,
+          playerAId,
+          playerBId,
+          winnerId,
+          scoreA,
+          scoreB,
+          turns,
+        },
+        summaryIdempotencyKey,
+      );
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to emit match summary for match ${matchId}: ${errorMessage}`,
+      );
     }
   }
 }

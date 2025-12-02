@@ -81,17 +81,70 @@ services:
             - cards-game-network
         restart: unless-stopped
         healthcheck:
-            test:
-                [
-                    "CMD",
-                    "curl",
-                    "-k",
-                    "-f",
-                    "https://127.0.0.1:8000/health",
-                ]
+            test: ["CMD", "curl", "-k", "-f", "https://127.0.0.1:8000/health"]
             interval: 30s
             timeout: 10s
             start_period: 20s
+            retries: 3
+
+    # History Service & Database
+    history-db:
+        image: postgres:16-alpine
+        container_name: history-db
+        environment:
+            POSTGRES_USER: history_user
+            POSTGRES_PASSWORD: history_pass
+            POSTGRES_DB: history_db
+        ports:
+            - "5436:5432"
+        volumes:
+            - history_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U history_user -d history_db"]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    history-service:
+        build:
+            context: ./services/history-service
+            dockerfile: Dockerfile
+        container_name: history-service
+        ports:
+            - "3003:3003"
+        environment:
+            DATABASE_URL: postgresql://history_user:history_pass@history-db:5432/history_db
+            PORT: 3003
+            NODE_ENV: development
+            LOG_LEVEL: debug
+            JWKS_URL: https://auth-service:5000/auth/.well-known/jwks.json
+            INTERNAL_HISTORY_SECRET: dev-history-secret
+            CORS_ORIGIN: "*"
+        depends_on:
+            history-db:
+                condition: service_healthy
+            auth-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "--no-check-certificate",
+                    "--quiet",
+                    "--tries=1",
+                    "--spider",
+                    "--timeout=5",
+                    "https://127.0.0.1:3003/health",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
             retries: 3
 
     # Engine Service & Database
@@ -128,8 +181,11 @@ services:
             NODE_ENV: development
             CARDS_SERVICE_URL: https://cards-service:8000
             USE_MOCK_CARDS: "false"
+            # Service URLs
+            HISTORY_SERVICE_URL: https://history-service:3003
+            INTERNAL_HISTORY_SECRET: dev-history-secret
             # Mock mode flags for other services
-            MOCK_HISTORY: "true"
+            MOCK_HISTORY: "false"
             MOCK_LEADERBOARD: "true"
             # JWT
             JWT_DEV_MODE: "true"
@@ -145,6 +201,8 @@ services:
             cards-service:
                 condition: service_healthy
             auth-service:
+                condition: service_healthy
+            history-service:
                 condition: service_healthy
         networks:
             - cards-game-network
@@ -289,6 +347,8 @@ volumes:
     player_db_data:
         driver: local
     auth_db_data:
+        driver: local
+    history_db_data:
         driver: local
 
 networks:
