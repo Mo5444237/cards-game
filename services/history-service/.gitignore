@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+keys/
+coverage/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.npm
+.eslintcache

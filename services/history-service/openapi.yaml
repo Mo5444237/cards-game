@@ -1,0 +1,292 @@
+openapi: 3.1.0
+info:
+    title: History Service API
+    version: 1.0.0
+    description: |
+        Match history service providing turn-by-turn gameplay records and match summaries.
+        Supports internal ingestion endpoints for real-time event recording and public endpoints for querying historical data.
+
+servers:
+    - url: https://history-service:3003
+      description: Internal service endpoint
+    - url: https://localhost/api/history
+      description: Gateway endpoint
+
+paths:
+    /health:
+        get:
+            summary: Health check
+            tags: [Health]
+            responses:
+                "200":
+                    description: Service is healthy
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    status:
+                                        type: string
+                                        example: ok
+                                    timestamp:
+                                        type: string
+                                        format: date-time
+
+    /history/ingest/turn:
+        post:
+            summary: Record turn event (Internal API)
+            description: Internal endpoint for Engine service to record turn events in real-time
+            tags: [Ingest]
+            security:
+                - InternalSecret: []
+            parameters:
+                - name: X-Idempotency-Key
+                  in: header
+                  required: true
+                  schema:
+                      type: string
+                  description: Unique key to prevent duplicate turn events
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/TurnEventDto"
+            responses:
+                "200":
+                    description: Turn event recorded successfully
+                "409":
+                    description: Turn event already recorded (idempotent)
+                "401":
+                    description: Unauthorized - invalid internal secret
+                "422":
+                    description: Validation error
+
+    /history/ingest/match-summary:
+        post:
+            summary: Record match summary (Internal API)
+            description: Internal endpoint for Engine service to record final match results
+            tags: [Ingest]
+            security:
+                - InternalSecret: []
+            parameters:
+                - name: X-Idempotency-Key
+                  in: header
+                  required: true
+                  schema:
+                      type: string
+                  description: Unique key to prevent duplicate match summaries
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/MatchSummaryDto"
+            responses:
+                "200":
+                    description: Match summary recorded successfully
+                "409":
+                    description: Match summary already recorded (idempotent)
+                "401":
+                    description: Unauthorized - invalid internal secret
+                "422":
+                    description: Validation error
+
+    /history/matches/{matchId}:
+        get:
+            summary: Get match details with turn history
+            tags: [History]
+            security:
+                - BearerAuth: []
+            parameters:
+                - name: matchId
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Match details retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/MatchSummaryDto"
+                "403":
+                    description: Forbidden - not a participant in this match
+                "404":
+                    description: Match not found
+                "401":
+                    description: Unauthorized - invalid or missing token
+
+    /history/players/me/matches:
+        get:
+            summary: Get my match history
+            tags: [History]
+            security:
+                - BearerAuth: []
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      default: 1
+                      minimum: 1
+                - name: pageSize
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+            responses:
+                "200":
+                    description: Match history retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PaginatedMatchesResponse"
+                "401":
+                    description: Unauthorized - invalid or missing token
+
+    /history/players/{playerId}/matches:
+        get:
+            summary: Get match history for specific player
+            description: Returns matches for the authenticated user (playerId is validated against token)
+            tags: [History]
+            security:
+                - BearerAuth: []
+            parameters:
+                - name: playerId
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      default: 1
+                      minimum: 1
+                - name: pageSize
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+            responses:
+                "200":
+                    description: Match history retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PaginatedMatchesResponse"
+                "401":
+                    description: Unauthorized - invalid or missing token
+
+components:
+    securitySchemes:
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+        InternalSecret:
+            type: apiKey
+            in: header
+            name: X-Internal-Secret
+
+    schemas:
+        TurnEventDto:
+            type: object
+            required:
+                - matchId
+                - playerAId
+                - playerBId
+                - turnNo
+                - outcome
+            properties:
+                matchId:
+                    type: string
+                    format: uuid
+                playerAId:
+                    type: string
+                    format: uuid
+                playerBId:
+                    type: string
+                    format: uuid
+                turnNo:
+                    type: integer
+                    minimum: 1
+                    maximum: 10
+                playerACard:
+                    type: string
+                    description: Card ID played by player A (may be empty for unresolved turns)
+                playerBCard:
+                    type: string
+                    description: Card ID played by player B (may be empty for unresolved turns)
+                outcome:
+                    type: string
+                    enum: [A_WINS, B_WINS, DRAW]
+
+        MatchSummaryDto:
+            type: object
+            required:
+                - matchId
+                - playerAId
+                - playerBId
+                - scoreA
+                - scoreB
+                - turns
+            properties:
+                matchId:
+                    type: string
+                    format: uuid
+                playerAId:
+                    type: string
+                    format: uuid
+                playerBId:
+                    type: string
+                    format: uuid
+                winnerId:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: Winner's player ID, or null for draw
+                scoreA:
+                    type: integer
+                    minimum: 0
+                    maximum: 10
+                scoreB:
+                    type: integer
+                    minimum: 0
+                    maximum: 10
+                turns:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/TurnEventDto"
+                    minItems: 0
+                    maxItems: 10
+
+        PaginatedMatchesResponse:
+            type: object
+            required:
+                - items
+                - page
+                - pageSize
+                - total
+            properties:
+                items:
+                    type: array
+                    items:
+                        $ref: "#/components/schemas/MatchSummaryDto"
+                page:
+                    type: integer
+                    minimum: 1
+                pageSize:
+                    type: integer
+                    minimum: 1
+                total:
+                    type: integer
+                    minimum: 0

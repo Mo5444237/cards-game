@@ -23,6 +23,11 @@
 			"enabled": true
 		},
 		{
+			"key": "history_base_url",
+			"value": "https://localhost/api/history",
+			"enabled": true
+		},
+		{
 			"key": "player_password",
 			"value": "SecurePass123!",
 			"enabled": true

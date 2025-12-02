@@ -2,9 +2,12 @@ import { Injectable, Logger } from '@nestjs/common';
 import { HttpService } from '@nestjs/axios';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
+import * as https from 'https';
 
 export interface TurnEventDto {
   matchId: string;
+  playerAId: string;
+  playerBId: string;
   turnNo: number;
   playerACard: string;
   playerBCard: string;
@@ -26,22 +29,24 @@ export class HistoryClientService {
   private readonly logger = new Logger(HistoryClientService.name);
   private readonly historyUrl: string;
   private readonly useMockHistory: boolean;
+  private readonly internalSecret: string;
 
   constructor(
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
   ) {
     this.historyUrl =
-      this.configService.get<string>('HISTORY_INTERNAL_URL') ||
-      'http://history-service:3000';
+      this.configService.get<string>('HISTORY_SERVICE_URL') ||
+      'https://history-service:3003';
 
-    // Allow mock mode via environment variable
+    this.internalSecret =
+      this.configService.get<string>('INTERNAL_HISTORY_SECRET') || '';
+
     this.useMockHistory =
-      this.configService.get<string>('USE_MOCK_HISTORY') === 'true' ||
-      this.configService.get<string>('NODE_ENV') === 'development';
+      this.configService.get<string>('MOCK_HISTORY') === 'true';
 
     if (this.useMockHistory) {
-      this.logger.warn('Using MOCK history service (USE_MOCK_HISTORY=true)');
+      this.logger.warn('Using MOCK history service (MOCK_HISTORY=true)');
     }
   }
 
@@ -49,7 +54,6 @@ export class HistoryClientService {
     turnEvent: TurnEventDto,
     idempotencyKey: string,
   ): Promise<void> {
-    // If mock mode, just log and return
     if (this.useMockHistory) {
       this.logger.log(
         `MOCK: Would emit turn event for match ${turnEvent.matchId}, turn ${turnEvent.turnNo} (outcome: ${turnEvent.outcome})`,
@@ -62,13 +66,14 @@ export class HistoryClientService {
         this.httpService.post(`${this.historyUrl}/ingest/move`, turnEvent, {
           headers: {
             'Idempotency-Key': idempotencyKey,
+            'X-Internal-Secret': this.internalSecret,
             'Content-Type': 'application/json',
           },
-          timeout: 5000, // 5 second timeout
+          timeout: 5000,
+          httpsAgent: new https.Agent({
+            rejectUnauthorized: false,
+          }),
         }),
-      );
-      this.logger.log(
-        `Emitted turn event for match ${turnEvent.matchId}, turn ${turnEvent.turnNo}`,
       );
     } catch (error) {
       const errorMessage =
@@ -76,7 +81,6 @@ export class HistoryClientService {
       this.logger.warn(
         `Failed to emit turn event to ${this.historyUrl}: ${errorMessage}`,
       );
-      // Don't throw - history is non-critical
     }
   }
 
@@ -84,7 +88,6 @@ export class HistoryClientService {
     summary: MatchSummaryDto,
     idempotencyKey: string,
   ): Promise<void> {
-    // If mock mode, just log and return
     if (this.useMockHistory) {
       this.logger.log(
         `MOCK: Would emit match summary for match ${summary.matchId} (winner: ${summary.winnerId || 'DRAW'})`,
@@ -97,19 +100,22 @@ export class HistoryClientService {
         this.httpService.post(`${this.historyUrl}/ingest/summary`, summary, {
           headers: {
             'Idempotency-Key': idempotencyKey,
+            'X-Internal-Secret': this.internalSecret,
             'Content-Type': 'application/json',
           },
-          timeout: 5000, // 5 second timeout
+          timeout: 5000,
+          httpsAgent: new https.Agent({
+            rejectUnauthorized: false,
+          }),
         }),
       );
-      this.logger.log(`✅ Emitted match summary for match ${summary.matchId}`);
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
+      const errorDetails = (error as any)?.response?.data || '';
       this.logger.warn(
-        `Failed to emit match summary to ${this.historyUrl}: ${errorMessage}`,
+        `Failed to emit match summary to ${this.historyUrl}: ${errorMessage}. Details: ${JSON.stringify(errorDetails)}`,
       );
-      // Don't throw - history is non-critical
     }
   }
 }
