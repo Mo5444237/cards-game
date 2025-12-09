@@ -31,10 +31,6 @@ def get_secret(secret_name, default=None):
         
     return default
 
-def get_secret_path(secret_name):
-    # Return /tmp path for certificates
-    return os.path.join('/tmp/', f"{secret_name}.pem")
-
 def get_jwks_key():
     public_key = serialization.load_pem_public_key(JWT_PUBLIC_KEY.encode('utf-8'))
 
@@ -181,7 +177,7 @@ def notify_player_service(user_id, email, display_name, max_attempts=2):
                 "email": email,
                 "displayName": display_name
             },
-            verify=False,  # Disable SSL verification for self-signed certs
+            verify=True,
             headers=headers,
             timeout=5
         )

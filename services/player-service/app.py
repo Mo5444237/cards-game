@@ -26,10 +26,6 @@ def get_secret(secret_name, default=None):
         
     return default
 
-def get_secret_path(secret_name):
-    # Return /tmp path for certificates
-    return os.path.join('/tmp/', f"{secret_name}.pem")
-
 def get_jwks_client():
     jwks_url = AUTH_SERVICE_URL + "/auth/.well-known/jwks.json"
     # Disable SSL verification for development (self-signed certs)
