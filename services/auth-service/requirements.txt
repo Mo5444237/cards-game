@@ -7,3 +7,5 @@ PyJWT
 requests
 cryptography
 argon2-cffi
+urllib3>=2.6.0
+werkzeug>=3.1.4
