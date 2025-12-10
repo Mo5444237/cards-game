@@ -1,0 +1,18 @@
+node_modules
+npm-debug.log
+dist
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.vscode
+coverage
+*.md
+!README.md
+.DS_Store
+# Keep migrations for production
+# prisma/migrations
+docker-compose.yml
+Dockerfile
+.dockerignore

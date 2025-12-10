@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model PlayerStats {
+  id            String   @id @default(uuid())
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  playerId      String   @unique
+
+  matchesPlayed Int      @default(0)
+  wins          Int      @default(0)
+  losses        Int      @default(0)
+  draws         Int      @default(0)
+
+  score         Int      @default(0)
+
+  lastMatchAt   DateTime?
+
+  @@index([score(sort: Desc)])
+  @@map("player_stats")
+}
+
+model ProcessedMatch {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+
+  matchId   String   @unique
+  winnerId  String?
+  loserId   String?
+  draw      Boolean  @default(false)
+
+  @@map("processed_matches")
+}
