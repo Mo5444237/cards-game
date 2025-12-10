@@ -28,6 +28,11 @@
 			"enabled": true
 		},
 		{
+			"key": "leaderboard_base_url",
+			"value": "https://localhost/api/leaderboard",
+			"enabled": true
+		},
+		{
 			"key": "player_password",
 			"value": "SecurePass123!",
 			"enabled": true

@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+    title: Leaderboard Service API
+    version: 1.0.0
+    description: |
+        Player rankings and statistics service providing global leaderboards and individual player stats.
+        Supports internal ingestion endpoints for receiving match results and public endpoints for querying rankings.
+
+servers:
+    - url: https://leaderboard-service:3004
+      description: Internal service endpoint
+    - url: https://localhost/api/leaderboard
+      description: Gateway endpoint
+
+paths:
+    /health:
+        get:
+            summary: Health check
+            tags: [Health]
+            responses:
+                "200":
+                    description: Service is healthy
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    status:
+                                        type: string
+                                        example: ok
+                                    timestamp:
+                                        type: string
+                                        format: date-time
+
+    /health/ready:
+        get:
+            summary: Readiness check
+            tags: [Health]
+            responses:
+                "200":
+                    description: Service is ready
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    status:
+                                        type: string
+                                        example: ok
+
+    /ingest/result:
+        post:
+            summary: Ingest match result (Internal API)
+            description: Internal endpoint for Engine service to report final match outcomes
+            tags: [Ingest]
+            security:
+                - InternalSecret: []
+            parameters:
+                - name: Idempotency-Key
+                  in: header
+                  required: true
+                  schema:
+                      type: string
+                  description: Unique key to prevent duplicate match result processing
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            $ref: "#/components/schemas/MatchResultDto"
+            responses:
+                "200":
+                    description: Match result processed successfully
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    message:
+                                        type: string
+                                        example: Match result processed successfully
+                "400":
+                    description: Bad request - missing Idempotency-Key header
+                "401":
+                    description: Unauthorized - invalid internal secret
+                "422":
+                    description: Validation error
+
+    /leaderboard/top:
+        get:
+            summary: Get top players
+            description: Returns top N players ranked by score (wins * 3 + draws * 1)
+            tags: [Leaderboard]
+            security:
+                - BearerAuth: []
+            parameters:
+                - name: limit
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+                  description: Number of top players to retrieve
+            responses:
+                "200":
+                    description: Top players retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: "#/components/schemas/PlayerStatsDto"
+                "401":
+                    description: Unauthorized - invalid or missing token
+
+    /leaderboard/players/me:
+        get:
+            summary: Get my stats and rank
+            description: Returns statistics and global ranking for the authenticated player
+            tags: [Leaderboard]
+            security:
+                - BearerAuth: []
+            responses:
+                "200":
+                    description: Player stats retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerStatsDto"
+                "401":
+                    description: Unauthorized - invalid or missing token
+                "404":
+                    description: Player stats not found
+
+    /leaderboard/players/{playerId}:
+        get:
+            summary: Get player stats and rank
+            description: Returns statistics and global ranking for a specific player
+            tags: [Leaderboard]
+            security:
+                - BearerAuth: []
+            parameters:
+                - name: playerId
+                  in: query
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Player stats retrieved successfully
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerStatsDto"
+                "401":
+                    description: Unauthorized - invalid or missing token
+                "404":
+                    description: Player stats not found
+
+components:
+    securitySchemes:
+        BearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+        InternalSecret:
+            type: apiKey
+            in: header
+            name: X-Internal-Secret
+
+    schemas:
+        MatchResultDto:
+            type: object
+            required:
+                - matchId
+                - draw
+            properties:
+                matchId:
+                    type: string
+                    format: uuid
+                    description: Unique match identifier
+                winnerId:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: Winner's player ID (null for draw)
+                loserId:
+                    type: string
+                    format: uuid
+                    nullable: true
+                    description: Loser's player ID (null for draw)
+                draw:
+                    type: boolean
+                    description: True if match ended in a draw
+            example:
+                matchId: "550e8400-e29b-41d4-a716-446655440000"
+                winnerId: "660e8400-e29b-41d4-a716-446655440001"
+                loserId: "770e8400-e29b-41d4-a716-446655440002"
+                draw: false
+
+        PlayerStatsDto:
+            type: object
+            required:
+                - playerId
+                - matchesPlayed
+                - wins
+                - losses
+                - draws
+                - score
+            properties:
+                playerId:
+                    type: string
+                    format: uuid
+                    description: Player's unique identifier
+                matchesPlayed:
+                    type: integer
+                    minimum: 0
+                    description: Total number of matches played
+                wins:
+                    type: integer
+                    minimum: 0
+                    description: Total number of wins
+                losses:
+                    type: integer
+                    minimum: 0
+                    description: Total number of losses
+                draws:
+                    type: integer
+                    minimum: 0
+                    description: Total number of draws
+                score:
+                    type: integer
+                    minimum: 0
+                    description: Calculated ranking score (wins * 3 + draws * 1)
+                rank:
+                    type: integer
+                    minimum: 1
+                    nullable: true
+                    description: Global rank (1 = highest)
+            example:
+                playerId: "660e8400-e29b-41d4-a716-446655440001"
+                matchesPlayed: 42
+                wins: 30
+                losses: 10
+                draws: 2
+                score: 92
+                rank: 1
+
+tags:
+    - name: Health
+      description: Health and readiness checks
+    - name: Ingest
+      description: Internal endpoints for Engine service integration
+    - name: Leaderboard
+      description: Public endpoints for querying player rankings and stats

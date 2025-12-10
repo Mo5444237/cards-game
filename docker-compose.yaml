@@ -180,13 +180,15 @@ services:
             PORT: 3002
             NODE_ENV: development
             CARDS_SERVICE_URL: https://cards-service:8000
-            USE_MOCK_CARDS: "false"
             # Service URLs
             HISTORY_SERVICE_URL: https://history-service:3003
             INTERNAL_HISTORY_SECRET: dev-history-secret
+            LEADERBOARD_SERVICE_URL: https://leaderboard-service:3004
+            INTERNAL_LEADERBOARD_SECRET: dev-leaderboard-secret
             # Mock mode flags for other services
             MOCK_HISTORY: "false"
-            MOCK_LEADERBOARD: "true"
+            USE_MOCK_CARDS: "false"
+            MOCK_LEADERBOARD: "false"
             # JWT
             JWT_DEV_MODE: "true"
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
@@ -203,6 +205,8 @@ services:
             auth-service:
                 condition: service_healthy
             history-service:
+                condition: service_healthy
+            leaderboard-service:
                 condition: service_healthy
         networks:
             - cards-game-network
@@ -292,6 +296,71 @@ services:
             start_period: 40s
             retries: 3
 
+    # Leaderboard Service & Database
+    leaderboard-db:
+        image: postgres:16-alpine
+        container_name: leaderboard-db
+        environment:
+            POSTGRES_USER: leaderboard_user
+            POSTGRES_PASSWORD: leaderboard_pass
+            POSTGRES_DB: leaderboard_db
+        ports:
+            - "5437:5432"
+        volumes:
+            - leaderboard_db_data:/var/lib/postgresql/data
+        networks:
+            - cards-game-network
+        healthcheck:
+            test:
+                [
+                    "CMD-SHELL",
+                    "pg_isready -U leaderboard_user -d leaderboard_db",
+                ]
+            interval: 10s
+            timeout: 5s
+            retries: 5
+
+    leaderboard-service:
+        build:
+            context: ./services/leaderboard-service
+            dockerfile: Dockerfile
+            target: production
+        container_name: leaderboard-service
+        ports:
+            - "3006:3004"
+        environment:
+            DATABASE_URL: postgresql://leaderboard_user:leaderboard_pass@leaderboard-db:5432/leaderboard_db
+            PORT: 3004
+            NODE_ENV: development
+            JWKS_URL: https://auth-service:5000/auth/.well-known/jwks.json
+            INTERNAL_LEADERBOARD_SECRET: dev-leaderboard-secret
+            LOG_LEVEL: debug
+            NODE_TLS_REJECT_UNAUTHORIZED: "0"
+        depends_on:
+            leaderboard-db:
+                condition: service_healthy
+            auth-service:
+                condition: service_healthy
+        networks:
+            - cards-game-network
+        restart: unless-stopped
+        healthcheck:
+            test:
+                [
+                    "CMD",
+                    "wget",
+                    "--no-check-certificate",
+                    "--quiet",
+                    "--tries=1",
+                    "--spider",
+                    "--timeout=5",
+                    "https://127.0.0.1:3004/health",
+                ]
+            interval: 30s
+            timeout: 10s
+            start_period: 40s
+            retries: 3
+
     # Auth Service & Database
     auth-db:
         image: postgres:16-alpine
@@ -349,6 +418,8 @@ volumes:
     auth_db_data:
         driver: local
     history_db_data:
+        driver: local
+    leaderboard_db_data:
         driver: local
 
 networks:

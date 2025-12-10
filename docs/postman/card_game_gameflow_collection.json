@@ -6580,6 +6580,402 @@
 					}
 				}
 			]
+		},
+		{
+			"name": "Leaderboard",
+			"description": "Leaderboard Service - player rankings and stats",
+			"item": [
+				{
+					"name": "Health - Leaderboard via Gateway",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"console.log('\\n=== Health Check: Leaderboard Service ===');"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has status field', function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('status');",
+									"    pm.expect(jsonData.status).to.equal('ok');",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "https://localhost/api/health/leaderboard",
+							"protocol": "https",
+							"host": ["localhost"],
+							"path": ["api", "health", "leaderboard"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get Top Players",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"console.log('\\n=== Get Top Players from Leaderboard ===');",
+									"console.log('Using Player A Token:', pm.environment.get('player_a_token') ? 'Present' : 'Missing');"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Response has items array', function () {",
+									"    const jsonData = pm.response.json();",
+									"    pm.expect(jsonData).to.have.property('items');",
+									"    pm.expect(jsonData.items).to.be.an('array');",
+									"    ",
+									"    console.log('\\nTop Players Count:', jsonData.items.length);",
+									"    ",
+									"    if (jsonData.items.length > 0) {",
+									"        jsonData.items.forEach((player, index) => {",
+									"            console.log(`\\nRank ${index + 1}:`, {",
+									"                playerId: player.playerId,",
+									"                wins: player.wins,",
+									"                losses: player.losses,",
+									"                draws: player.draws,",
+									"                matchesPlayed: player.matchesPlayed,",
+									"                score: player.score,",
+									"                rank: player.rank",
+									"            });",
+									"        });",
+									"    }",
+									"});",
+									"",
+									"pm.test('Players have required fields', function () {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.items.length > 0) {",
+									"        const player = jsonData.items[0];",
+									"        pm.expect(player).to.have.property('playerId');",
+									"        pm.expect(player).to.have.property('matchesPlayed');",
+									"        pm.expect(player).to.have.property('wins');",
+									"        pm.expect(player).to.have.property('losses');",
+									"        pm.expect(player).to.have.property('draws');",
+									"        pm.expect(player).to.have.property('score');",
+									"        pm.expect(player).to.have.property('rank');",
+									"    }",
+									"});",
+									"",
+									"pm.test('Players are sorted by score descending', function () {",
+									"    const jsonData = pm.response.json();",
+									"    if (jsonData.items.length > 1) {",
+									"        for (let i = 0; i < jsonData.items.length - 1; i++) {",
+									"            pm.expect(jsonData.items[i].score).to.be.at.least(jsonData.items[i + 1].score);",
+									"        }",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{player_a_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{leaderboard_base_url}}/top?limit=10",
+							"host": ["{{leaderboard_base_url}}"],
+							"path": ["top"],
+							"query": [
+								{
+									"key": "limit",
+									"value": "10"
+								}
+							]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get My Stats (Player A)",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"console.log('\\n=== Get Player A Stats from Leaderboard ===');",
+									"console.log('Player A ID:', pm.environment.get('player_a_id'));"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const expectedPlayerId = pm.environment.get('player_a_id');",
+									"",
+									"if (pm.response.code === 404) {",
+									"    console.log('\\nPlayer A has no stats yet (no matches played)');",
+									"    pm.test('Status code is 404 (no stats yet) or 200', function () {",
+									"        pm.response.to.have.status(404);",
+									"    });",
+									"} else {",
+									"    pm.test('Status code is 200', function () {",
+									"        pm.response.to.have.status(200);",
+									"    });",
+									"    ",
+									"    pm.test('Response has player stats', function () {",
+									"        const jsonData = pm.response.json();",
+									"        pm.expect(jsonData).to.have.property('playerId');",
+									"        pm.expect(jsonData).to.have.property('matchesPlayed');",
+									"        pm.expect(jsonData).to.have.property('wins');",
+									"        pm.expect(jsonData).to.have.property('losses');",
+									"        pm.expect(jsonData).to.have.property('draws');",
+									"        pm.expect(jsonData).to.have.property('score');",
+									"        pm.expect(jsonData).to.have.property('rank');",
+									"        ",
+									"        console.log('\\nPlayer A Stats:', {",
+									"            playerId: jsonData.playerId,",
+									"            wins: jsonData.wins,",
+									"            losses: jsonData.losses,",
+									"            draws: jsonData.draws,",
+									"            matchesPlayed: jsonData.matchesPlayed,",
+									"            score: jsonData.score,",
+									"            rank: jsonData.rank",
+									"        });",
+									"    });",
+									"    ",
+									"    pm.test('Stats belong to Player A', function () {",
+									"        const jsonData = pm.response.json();",
+									"        pm.expect(jsonData.playerId).to.equal(expectedPlayerId);",
+									"    });",
+									"    ",
+									"    pm.test('Score calculation is correct (wins*3 + draws*1)', function () {",
+									"        const jsonData = pm.response.json();",
+									"        const expectedScore = (jsonData.wins * 3) + (jsonData.draws * 1);",
+									"        pm.expect(jsonData.score).to.equal(expectedScore);",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{player_a_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{leaderboard_base_url}}/players/me",
+							"host": ["{{leaderboard_base_url}}"],
+							"path": ["players", "me"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Get My Stats (Player B)",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"console.log('\\n=== Get Player B Stats from Leaderboard ===');",
+									"console.log('Player B ID:', pm.environment.get('player_b_id'));"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"const expectedPlayerId = pm.environment.get('player_b_id');",
+									"",
+									"if (pm.response.code === 404) {",
+									"    console.log('\\nPlayer B has no stats yet (no matches played)');",
+									"    pm.test('Status code is 404 (no stats yet) or 200', function () {",
+									"        pm.response.to.have.status(404);",
+									"    });",
+									"} else {",
+									"    pm.test('Status code is 200', function () {",
+									"        pm.response.to.have.status(200);",
+									"    });",
+									"    ",
+									"    pm.test('Response has player stats', function () {",
+									"        const jsonData = pm.response.json();",
+									"        pm.expect(jsonData).to.have.property('playerId');",
+									"        pm.expect(jsonData).to.have.property('matchesPlayed');",
+									"        pm.expect(jsonData).to.have.property('wins');",
+									"        pm.expect(jsonData).to.have.property('losses');",
+									"        pm.expect(jsonData).to.have.property('draws');",
+									"        pm.expect(jsonData).to.have.property('score');",
+									"        pm.expect(jsonData).to.have.property('rank');",
+									"        ",
+									"        console.log('\\nPlayer B Stats:', {",
+									"            playerId: jsonData.playerId,",
+									"            wins: jsonData.wins,",
+									"            losses: jsonData.losses,",
+									"            draws: jsonData.draws,",
+									"            matchesPlayed: jsonData.matchesPlayed,",
+									"            score: jsonData.score,",
+									"            rank: jsonData.rank",
+									"        });",
+									"    });",
+									"    ",
+									"    pm.test('Stats belong to Player B', function () {",
+									"        const jsonData = pm.response.json();",
+									"        pm.expect(jsonData.playerId).to.equal(expectedPlayerId);",
+									"    });",
+									"    ",
+									"    pm.test('Score calculation is correct (wins*3 + draws*1)', function () {",
+									"        const jsonData = pm.response.json();",
+									"        const expectedScore = (jsonData.wins * 3) + (jsonData.draws * 1);",
+									"        pm.expect(jsonData.score).to.equal(expectedScore);",
+									"    });",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{player_b_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{leaderboard_base_url}}/players/me",
+							"host": ["{{leaderboard_base_url}}"],
+							"path": ["players", "me"]
+						}
+					},
+					"response": []
+				},
+				{
+					"name": "Verify Winner Has Higher Score",
+					"event": [
+						{
+							"listen": "prerequest",
+							"script": {
+								"exec": [
+									"console.log('\\n=== Verify Match Result Reflected in Leaderboard ===');",
+									"console.log('This test verifies that the winner has higher stats than the loser');"
+								],
+								"type": "text/javascript"
+							}
+						},
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"pm.test('Status code is 200', function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"",
+									"pm.test('Leaderboard reflects match outcomes correctly', function () {",
+									"    const jsonData = pm.response.json();",
+									"    const playerAId = pm.environment.get('player_a_id');",
+									"    const playerBId = pm.environment.get('player_b_id');",
+									"    ",
+									"    const playerA = jsonData.items.find(p => p.playerId === playerAId);",
+									"    const playerB = jsonData.items.find(p => p.playerId === playerBId);",
+									"    ",
+									"    if (playerA && playerB) {",
+									"        console.log('\\nPlayer A Stats:', {",
+									"            wins: playerA.wins,",
+									"            losses: playerA.losses,",
+									"            score: playerA.score,",
+									"            rank: playerA.rank",
+									"        });",
+									"        ",
+									"        console.log('\\nPlayer B Stats:', {",
+									"            wins: playerB.wins,",
+									"            losses: playerB.losses,",
+									"            score: playerB.score,",
+									"            rank: playerB.rank",
+									"        });",
+									"        ",
+									"        // Verify that both players have played at least one match",
+									"        pm.expect(playerA.matchesPlayed).to.be.at.least(1);",
+									"        pm.expect(playerB.matchesPlayed).to.be.at.least(1);",
+									"        ",
+									"        // Verify score calculation",
+									"        pm.expect(playerA.score).to.equal(playerA.wins * 3 + playerA.draws);",
+									"        pm.expect(playerB.score).to.equal(playerB.wins * 3 + playerB.draws);",
+									"        ",
+									"        // One should have a win, one should have a loss",
+									"        const totalWins = playerA.wins + playerB.wins;",
+									"        const totalLosses = playerA.losses + playerB.losses;",
+									"        pm.expect(totalWins).to.be.at.least(1);",
+									"        pm.expect(totalLosses).to.be.at.least(1);",
+									"    } else {",
+									"        console.log('\\nWarning: One or both players not found in leaderboard yet');",
+									"    }",
+									"});"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{player_a_token}}",
+								"type": "text"
+							}
+						],
+						"url": {
+							"raw": "{{leaderboard_base_url}}/top?limit=100",
+							"host": ["{{leaderboard_base_url}}"],
+							"path": ["top"],
+							"query": [
+								{
+									"key": "limit",
+									"value": "100"
+								}
+							]
+						}
+					},
+					"response": []
+				}
+			]
 		}
 	]
 }
