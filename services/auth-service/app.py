@@ -177,7 +177,7 @@ def notify_player_service(user_id, email, display_name, max_attempts=2):
                 "email": email,
                 "displayName": display_name
             },
-            verify=True,
+            verify=False,
             headers=headers,
             timeout=5
         )
