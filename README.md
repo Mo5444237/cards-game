@@ -15,7 +15,7 @@ That's it! All services will start automatically and generate their own certific
 ## Services
 
 -   **Gateway** - https://localhost
--   **Cards Service** - http://localhost:3000
+-   **Cards Service** - https://localhost:3000
 -   **Matchmaking Service** - https://localhost:3001
 -   **Engine Service** - https://localhost:3002
 -   **History Service** - https://localhost:3003
