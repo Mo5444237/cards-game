@@ -1,0 +1,183 @@
+{
+	"info": {
+		"name": "Cards Service via Gateway",
+		"_postman_id": "81b6a0c7-0000-4b3a-9d6e-cards-gateway",
+		"description": "Tests for Cards Service through API Gateway. Includes valid and invalid cases per endpoint.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health: Cards via Gateway",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/health/cards",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "health", "cards"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Status 200', function () { pm.response.to.have.status(200); });",
+							"var json = pm.response.json();",
+							"pm.expect(json.status).to.eql('ok');"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		},
+		{
+			"name": "List Cards - Valid filters",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/cards?element={{element}}&powerMin={{powerMinValid}}&powerMax={{powerMaxValid}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "cards"],
+					"query": [
+						{ "key": "element", "value": "{{element}}" },
+						{ "key": "powerMin", "value": "{{powerMinValid}}" },
+						{ "key": "powerMax", "value": "{{powerMaxValid}}" }
+					]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+							"var json = pm.response.json();",
+							"pm.expect(json).to.have.property('data');",
+							"pm.expect(Array.isArray(json.data)).to.be.true;",
+							"pm.expect(json).to.have.property('meta');",
+							"if (json.data && json.data.length > 0) { pm.environment.set('card_id', json.data[0].id); }"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		},
+		{
+			"name": "List Cards - Invalid (powerMin > powerMax)",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/cards?element={{element}}&powerMin={{powerMinInvalid}}&powerMax={{powerMaxInvalid}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "cards"],
+					"query": [
+						{ "key": "element", "value": "{{element}}" },
+						{ "key": "powerMin", "value": "{{powerMinInvalid}}" },
+						{ "key": "powerMax", "value": "{{powerMaxInvalid}}" }
+					]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('422 Unprocessable Entity', function () { pm.expect(pm.response.code).to.eql(422); });",
+							"var json = pm.response.json();",
+							"pm.expect(json).to.have.property('error');"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		},
+		{
+			"name": "Get Card - Valid",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/cards/{{card_id}}",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "cards", "{{card_id}}"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('Has card_id set', function () { pm.expect(pm.environment.get('card_id')).to.be.a('string'); });",
+							"pm.test('200 OK', function () { pm.response.to.have.status(200); });",
+							"var json = pm.response.json();",
+							"pm.expect(json).to.have.property('id');",
+							"pm.expect(json).to.have.property('element');",
+							"pm.expect(json).to.have.property('power');"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		},
+		{
+			"name": "Get Card - Invalid (not found)",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/cards/card_nonexistent",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "cards", "card_nonexistent"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('404 Not Found', function () { pm.expect(pm.response.code).to.eql(404); });",
+							"var json = pm.response.json();",
+							"pm.expect(json).to.have.property('error');"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		},
+		{
+			"name": "Health - Invalid path",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/health/cardsx",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "health", "cardsx"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test('404 Not Found', function () { pm.expect([404, 502]).to.include(pm.response.code); });"
+						],
+						"type": "text/javascript"
+					}
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"if (!pm.environment.get('element')) { pm.environment.set('element', 'FIRE'); }",
+					"if (!pm.environment.get('powerMinValid')) { pm.environment.set('powerMinValid', '3'); }",
+					"if (!pm.environment.get('powerMaxValid')) { pm.environment.set('powerMaxValid', '7'); }",
+					"if (!pm.environment.get('powerMinInvalid')) { pm.environment.set('powerMinInvalid', '9'); }",
+					"if (!pm.environment.get('powerMaxInvalid')) { pm.environment.set('powerMaxInvalid', '2'); }"
+				]
+			}
+		}
+	]
+}
