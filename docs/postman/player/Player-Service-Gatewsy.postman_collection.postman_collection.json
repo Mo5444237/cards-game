@@ -1,0 +1,498 @@
+{
+	"info": {
+		"_postman_id": "c57226fb-a206-4805-804a-d8154a08b843",
+		"name": "Player-Service-Gatewsy.postman_collection",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "49702287",
+		"_collection_link": "https://ramy2000jk-2663491.postman.co/workspace/Ramy-Ghoubrial's-Workspace~053173a2-a38a-4e6f-8703-34b28497eb0e/collection/49702287-c57226fb-a206-4805-804a-d8154a08b843?action=share&source=collection_link&creator=49702287"
+	},
+	"item": [
+		{
+			"name": "Player Health Check (VALID))",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Health Check (VALID) → returns 200\", function () {",
+							"    pm.expect(pm.response.code).to.equal(200);",
+							"});",
+							"",
+							"",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_Player_Health}}",
+					"host": [
+						"{{Gateway_base_url_Player_Health}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Player Health (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Player Health (INVALID) → returns 404\", function () {",
+							"    pm.expect(pm.response.code).to.eql(404);",
+							"});",
+							""
+						],
+						"type": "text/javascript"
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_wrong_base_url_Player_Health}}",
+					"host": [
+						"{{Gateway_wrong_base_url_Player_Health}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Player (VALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"// 1) Status code",
+							"pm.test(\"Player (VALID) -> returns 200 OK\", function () {",
+							"    pm.response.to.have.status(200);",
+							"});",
+							"",
+							"// 2) Response is JSON",
+							"pm.test(\"Player (VALID) -> returns JSON body\", function () {",
+							"    pm.response.to.be.withBody;",
+							"    pm.response.to.be.json;",
+							"});",
+							"",
+							"// 3) Body has the expected fields",
+							"pm.test(\"Player (VALID) -> has required user fields\", function () {",
+							"    const json = pm.response.json();",
+							"",
+							"    pm.expect(json).to.be.an(\"object\");",
+							"    pm.expect(json).to.have.property(\"id\");",
+							"    pm.expect(json).to.have.property(\"email\");",
+							"    pm.expect(json).to.have.property(\"displayName\");",
+							"});",
+							"",
+							"// 4) (Optional) Types look correct",
+							"pm.test(\"Player (VALID) -> field types are correct\", function () {",
+							"    const json = pm.response.json();",
+							"",
+							"    pm.expect(json.id).to.be.a(\"string\");",
+							"    pm.expect(json.email).to.be.a(\"string\");",
+							"    pm.expect(json.displayName).to.be.a(\"string\");",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"protocolProfileBehavior": {
+				"disableBodyPruning": true
+			},
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_Token}}",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{Gateway_base_url_Player_A}}",
+					"host": [
+						"{{Gateway_base_url_Player_A}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Player (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Get Me (INVALID) -> returns 404\", function () {",
+							"    pm.expect(pm.response.code).to.eql(404);",
+							"});",
+							"",
+							"pm.test(\"Get Me (INVALID) -> has error message\", function () {",
+							"    const json = pm.response.json();",
+							"    pm.expect(json).to.have.property(\"error\");",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_ccess_Token}}",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{Gateway_wrong_base_url_Player_Health}}",
+					"host": [
+						"{{Gateway_wrong_base_url_Player_Health}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Players PATCH1 (VALID)",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript"
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Update Me (VALID) ➜ returns 200 OK\", function () {",
+							"    pm.expect(pm.response.code).to.eql(200);",
+							"});",
+							"",
+							"pm.test(\"Update Me (VALID) ➜ response has updated fields\", function () {",
+							"    const json = pm.response.json();",
+							"",
+							"    pm.expect(json).to.have.property(\"id\");",
+							"    pm.expect(json).to.have.property(\"email\");",
+							"    pm.expect(json).to.have.property(\"displayName\");",
+							"    pm.expect(json.displayName).to.eql(\"Player A Updated\");",
+							"});",
+							""
+						],
+						"type": "text/javascript"
+					}
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_Token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"Player A Updated\",\n  \"avatarUrl\": \"https://example.com/avatar.png\"\n}\n",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{Gateway_base_url_Player_A}}",
+					"host": [
+						"{{Gateway_base_url_Player_A}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Players PATCH1 (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Update Me (INVALID) ➜ returns 401 Unauthorized\", function () {",
+							"    pm.expect(pm.response.code).to.eql(401);",
+							"});",
+							"",
+							"pm.test(\"Update Me (INVALID) ➜ has error message\", function () {",
+							"    const json = pm.response.json();",
+							"    pm.expect(json).to.have.property(\"error\");",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_Wrong_Token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{Gateway_base_url_Player_A}}",
+					"host": [
+						"{{Gateway_base_url_Player_A}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Playe PATCH2 (VALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Public Profile (VALID) -> 200 OK\", function () {",
+							"    pm.expect(pm.response.code).to.eql(200);",
+							"});",
+							"",
+							"pm.test(\"Public Profile (VALID) -> has public fields only\", function () {",
+							"    const json = pm.response.json();",
+							"",
+							"    pm.expect(json).to.have.property(\"id\");",
+							"    pm.expect(json).to.have.property(\"displayName\");",
+							"    pm.expect(json).to.have.property(\"avatarUrl\");",
+							"    pm.expect(json).to.have.property(\"countryCode\");",
+							"",
+							"",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_Token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"Player A Updated\",\n  \"countryCode\": \"IT\",\n  \"avatarUrl\": \"https://example.com/avatar.png\"\n}\n",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{Gateway_base_url_Player_A}}",
+					"host": [
+						"{{Gateway_base_url_Player_A}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Playe PATCH2 (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Player (INVALID – wrong token) → returns 401 Unauthorized\", function () {",
+							"    pm.response.to.have.status(401);",
+							"});",
+							"",
+							"pm.test(\"Player (INVALID – wrong token) → has error message\", function () {",
+							"    const json = pm.response.json();",
+							"    pm.expect(json).to.have.property(\"error\");",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{Player_A_Wrong_Token}}",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"Player A Updated\",\n  \"countryCode\": \"IT\",\n  \"avatarUrl\": \"https://example.com/avatar.png\"\n}\n",
+					"options": {
+						"raw": {
+							"language": "json"
+						}
+					}
+				},
+				"url": {
+					"raw": "{{Gateway_base_url_Player_A}}",
+					"host": [
+						"{{Gateway_base_url_Player_A}}"
+					]
+				}
+			},
+			"response": []
+		}
+	]
+}

@@ -1,0 +1,243 @@
+{
+	"info": {
+		"_postman_id": "d4e3effe-3a10-49a2-a5d1-52ef50840663",
+		"name": "Cards-Servic-Getway.postman_collection",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+		"_exporter_id": "49702287",
+		"_collection_link": "https://ramy2000jk-2663491.postman.co/workspace/Ramy-Ghoubrial's-Workspace~053173a2-a38a-4e6f-8703-34b28497eb0e/collection/49702287-d4e3effe-3a10-49a2-a5d1-52ef50840663?action=share&source=collection_link&creator=49702287"
+	},
+	"item": [
+		{
+			"name": "Card Health Check",
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Health Check (VALID) → returns 200\", function () {",
+							"    pm.expect(pm.response.code).to.equal(200);",
+							"});",
+							"",
+							"",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_Card_Health}}",
+					"host": [
+						"{{Gateway_base_url_Card_Health}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "List Card (VALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 200\", function () {",
+							"    pm.expect(pm.response.code).to.eql(200);",
+							"    });"
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_List_Card}}",
+					"host": [
+						"{{Gateway_base_url_List_Card}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "List Card (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Status code is 404\", function () {",
+							"    pm.expect(pm.response.code).to.eql(404);",
+							"    });"
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_List_Card_Invalid}}",
+					"host": [
+						"{{Gateway_base_url_List_Card_Invalid}}"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Get Card (VALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Get Card (VALID) → 200 OK\", function () {",
+							"    pm.expect(pm.response.code).to.equal(200);",
+							"});",
+							"",
+							"pm.test(\"Get Card (VALID) → body has same ID as env\", function () {",
+							"    const json = pm.response.json();",
+							"",
+							"    // some APIs wrap it as { data: { ... } }",
+							"    const card = json.data || json;",
+							"",
+							"    const expectedId = pm.environment.get(\"Cards_test_card_id\");",
+							"",
+							"    pm.expect(card).to.have.property(\"id\");",
+							"    pm.expect(card.id).to.eql(expectedId);",
+							"",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_List_Card}}/{{Cards_test_card_id}}\n",
+					"host": [
+						"{{Gateway_base_url_List_Card}}"
+					],
+					"path": [
+						"{{Cards_test_card_id}}\n"
+					]
+				}
+			},
+			"response": []
+		},
+		{
+			"name": "Get Card (INVALID)",
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"exec": [
+							"pm.test(\"Get Card (INVALID) → 404 Not Found\", function () {",
+							"    pm.expect(pm.response.code).to.equal(404);   // or 400, if your API uses that",
+							"});",
+							"",
+							"// Optional: check error structure",
+							"pm.test(\"Get Card (INVALID) → has error message\", function () {",
+							"    const json = pm.response.json();",
+							"    pm.expect(json).to.have.property(\"error\");",
+							"});",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				},
+				{
+					"listen": "prerequest",
+					"script": {
+						"exec": [
+							"const invalidId = \"invalid_\" + Date.now();",
+							"pm.environment.set(\"Cards_invalid_card_id\", invalidId);",
+							""
+						],
+						"type": "text/javascript",
+						"packages": {},
+						"requests": {}
+					}
+				}
+			],
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{Gateway_base_url_List_Card}}/{{Cards_invalid_card_id }}",
+					"host": [
+						"{{Gateway_base_url_List_Card}}"
+					],
+					"path": [
+						"{{Cards_invalid_card_id }}"
+					]
+				}
+			},
+			"response": []
+		}
+	]
+}
