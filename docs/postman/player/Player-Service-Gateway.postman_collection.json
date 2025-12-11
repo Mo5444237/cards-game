@@ -1,0 +1,374 @@
+{
+	"info": {
+		"name": "Player Service via Gateway",
+		"_postman_id": "b1d5cb3c-0000-4a5a-8e7a-player-gateway",
+		"description": "Full workflow tests for Player Service through API Gateway. Includes valid and invalid cases per endpoint; bootstraps auth to obtain JWT.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health: Player via Gateway",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/health/player",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "health", "player"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('200 OK', () => pm.response.code === 200);",
+							"const json = pm.response.json();",
+							"pm.expect(json.status).to.eql('ok');"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Health - Invalid path",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/api/health/playerx",
+					"host": ["{{baseUrl}}"],
+					"path": ["api", "health", "playerx"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('404 Not Found or 502', () => [404,502].includes(pm.response.code));"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Auth - Register (Valid)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Content-Type", "value": "application/json" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"{{reg_displayName}}\",\n  \"email\": \"{{reg_email}}\",\n  \"password\": \"{{reg_password}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["auth", "register"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('201 Created', () => pm.response.code === 201);",
+							"pm.environment.set('login_email', pm.variables.get('reg_email'));",
+							"pm.environment.set('login_password', pm.variables.get('reg_password'));"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Auth - Register (Invalid short password)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Content-Type", "value": "application/json" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"Bad User\",\n  \"email\": \"bad_{{timestamp}}@example.com\",\n  \"password\": \"short\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/auth/register",
+					"host": ["{{baseUrl}}"],
+					"path": ["auth", "register"]
+				}
+			},
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"type": "text/javascript",
+						"exec": ["pm.environment.set('timestamp', Date.now());"]
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('422 or 409', () => [422,409].includes(pm.response.code));"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Auth - Token (Valid)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{ "key": "Content-Type", "value": "application/json" }
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/auth/token",
+					"host": ["{{baseUrl}}"],
+					"path": ["auth", "token"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('200 OK', () => pm.response.code === 200);",
+							"const json = pm.response.json();",
+							"pm.environment.set('accessToken', json.accessToken);",
+							"pm.environment.set('refreshToken', json.refreshToken);"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Me (Unauthorized)",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/players/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "me"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('401 Unauthorized', () => pm.response.code === 401);"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Me (Valid)",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"url": {
+					"raw": "{{baseUrl}}/players/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "me"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('200 OK', () => pm.response.code === 200);",
+							"const json = pm.response.json();",
+							"pm.expect(json).to.have.property('id');",
+							"pm.environment.set('player_id', json.id);"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Me (Invalid token)",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Authorization",
+						"value": "Bearer invalid.token.value"
+					}
+				],
+				"url": {
+					"raw": "{{baseUrl}}/players/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "me"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('401 Unauthorized', () => pm.response.code === 401);"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Update Me (Valid)",
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{ "key": "Content-Type", "value": "application/json" },
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"displayName\": \"{{update_displayName}}\",\n  \"countryCode\": \"{{update_countryCode}}\"\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/players/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "me"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('200 OK', () => pm.response.code === 200);",
+							"const json = pm.response.json();",
+							"pm.expect(json.displayName).to.eql(pm.variables.get('update_displayName'));"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Update Me (Invalid - wrong type)",
+			"request": {
+				"method": "PATCH",
+				"header": [
+					{ "key": "Content-Type", "value": "application/json" },
+					{
+						"key": "Authorization",
+						"value": "Bearer {{accessToken}}"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n  \"email\": 12345,\n  \"displayName\": true\n}"
+				},
+				"url": {
+					"raw": "{{baseUrl}}/players/me",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "me"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('422 Unprocessable Entity', () => pm.response.code === 422);"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Public (Valid)",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/players/{{player_id}}/public",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "{{player_id}}", "public"]
+				}
+			},
+			"event": [
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('Has player_id set', () => !!pm.environment.get('player_id'));",
+							"pm.test('200 OK', () => pm.response.code === 200);",
+							"const json = pm.response.json();",
+							"pm.expect(json).to.have.property('id');",
+							"pm.expect(json).to.have.property('displayName');"
+						]
+					}
+				}
+			]
+		},
+		{
+			"name": "Players - Public (Not found)",
+			"request": {
+				"method": "GET",
+				"url": {
+					"raw": "{{baseUrl}}/players/nonexistent-{{timestamp}}/public",
+					"host": ["{{baseUrl}}"],
+					"path": ["players", "nonexistent-{{timestamp}}", "public"]
+				}
+			},
+			"event": [
+				{
+					"listen": "prerequest",
+					"script": {
+						"type": "text/javascript",
+						"exec": ["pm.environment.set('timestamp', Date.now());"]
+					}
+				},
+				{
+					"listen": "test",
+					"script": {
+						"type": "text/javascript",
+						"exec": [
+							"pm.test('404 Not Found', () => pm.response.code === 404);"
+						]
+					}
+				}
+			]
+		}
+	],
+	"event": [
+		{
+			"listen": "prerequest",
+			"script": {
+				"type": "text/javascript",
+				"exec": [
+					"if(!pm.environment.get('reg_email')) pm.environment.set('reg_email', 'player_' + Date.now() + '@example.com');",
+					"if(!pm.environment.get('reg_password')) pm.environment.set('reg_password', 'ValidPass123!');",
+					"if(!pm.environment.get('reg_displayName')) pm.environment.set('reg_displayName', 'Player Test');",
+					"if(!pm.environment.get('update_displayName')) pm.environment.set('update_displayName', 'Player Updated');",
+					"if(!pm.environment.get('update_countryCode')) pm.environment.set('update_countryCode', 'US');"
+				]
+			}
+		}
+	]
+}
