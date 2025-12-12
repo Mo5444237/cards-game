@@ -111,6 +111,9 @@ services:
         build:
             context: ./services/history-service
             dockerfile: Dockerfile
+            target: production
+            args:
+                BUILDKIT_INLINE_CACHE: 1
         container_name: history-service
         ports:
             - "3003:3003"
@@ -172,6 +175,8 @@ services:
             context: ./services/engine-service
             dockerfile: Dockerfile
             target: production
+            args:
+                BUILDKIT_INLINE_CACHE: 1
         container_name: engine-service
         ports:
             - "3002:3002"
@@ -256,6 +261,8 @@ services:
             context: ./services/matchmaking-service
             dockerfile: Dockerfile
             target: production
+            args:
+                BUILDKIT_INLINE_CACHE: 1
         container_name: matchmaking-service
         ports:
             - "3001:3001"
@@ -325,6 +332,8 @@ services:
             context: ./services/leaderboard-service
             dockerfile: Dockerfile
             target: production
+            args:
+                BUILDKIT_INLINE_CACHE: 1
         container_name: leaderboard-service
         ports:
             - "3006:3004"

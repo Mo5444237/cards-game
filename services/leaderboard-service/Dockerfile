@@ -1,57 +1,52 @@
-# Stage 1: Dependencies
-FROM node:22-alpine AS dependencies
+# Stage 1: Build dependencies and application
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
+# Copy dependency files first for better caching
 COPY package*.json ./
 COPY prisma ./prisma/
 
+# Install ALL dependencies (including dev for build) with retry and timeout handling
 RUN npm config set fetch-retry-maxtimeout 120000 && \
     npm config set fetch-retry-mintimeout 20000 && \
     npm config set fetch-retries 5 && \
-    npm ci --omit=dev --prefer-offline --no-audit && \
+    npm ci --no-audit --prefer-offline && \
     npm cache clean --force
 
+# Generate Prisma Client once
 RUN npx prisma generate
 
-
-# Stage 2: Build
-FROM node:22-alpine AS build
-
-WORKDIR /app
-
-COPY package*.json ./
+# Copy build configuration
 COPY tsconfig*.json ./
 COPY nest-cli.json ./
 
-RUN npm config set fetch-retry-maxtimeout 120000 && \
-    npm config set fetch-retry-mintimeout 20000 && \
-    npm config set fetch-retries 5 && \
-    npm ci --prefer-offline --no-audit
-
+# Copy source code
 COPY src ./src
-COPY prisma ./prisma/
 
-RUN npx prisma generate
-
+# Build the application
 RUN npm run build
 
+# Prune dev dependencies after build
+RUN npm prune --production
 
-# Stage 3: Production
+# Stage 2: Production
 FROM node:22-alpine AS production
 
+# Install runtime dependencies only
 RUN apk add --no-cache dumb-init openssl
 
 WORKDIR /app
 
+# Create non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
-COPY --from=dependencies --chown=nestjs:nodejs /app/node_modules ./node_modules
-COPY --from=dependencies --chown=nestjs:nodejs /app/package*.json ./
-
-COPY --from=build --chown=nestjs:nodejs /app/dist ./dist
-COPY --from=build --chown=nestjs:nodejs /app/prisma ./prisma
+# Copy production dependencies and built app from builder stage
+COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
+COPY --from=builder --chown=nestjs:nodejs /app/package*.json ./
+COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
+COPY --from=builder --chown=nestjs:nodejs /app/prisma ./prisma
 
 RUN mkdir -p /app/keys && chown -R nestjs:nodejs /app/keys
 

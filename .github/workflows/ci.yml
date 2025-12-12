@@ -1,0 +1,69 @@
+name: Cards Game CI
+
+on:
+    push:
+        branches: [main]
+    pull_request:
+        branches: [main]
+
+jobs:
+    tests:
+        runs-on: ubuntu-latest
+
+        env:
+            GATEWAY_URL: https://localhost
+
+        steps:
+            - name: Checkout repository
+              uses: actions/checkout@v4
+
+            - name: Set up Node.js (for Newman)
+              uses: actions/setup-node@v4
+              with:
+                  node-version: "22"
+
+            - name: Install Newman
+              run: npm install -g newman
+
+            - name: Set up Docker Buildx
+              uses: docker/setup-buildx-action@v3
+
+            - name: Build services with Docker Compose
+              run: |
+                  docker compose build
+
+            - name: Start architecture in background
+              run: |
+                  docker compose up -d
+                  sleep 45
+
+            # "Unit" / service-level tests with Newman
+            - name: Run Auth service Postman tests
+              run: |
+                  newman run docs/postman/auth/Auth-Service-Gateway.postman_collection.json \
+                    -e docs/postman/auth/Auth-Service-Gateway.postman_environment.json \
+                    --insecure
+
+            - name: Run Player service Postman tests
+              run: |
+                  newman run docs/postman/player/Player-Service-Gateway.postman_collection.json \
+                    -e docs/postman/player/Player-Service-Gateway.postman_environment.json \
+                    --insecure
+
+            - name: Run Cards service Postman tests
+              run: |
+                  newman run docs/postman/cards/Cards-Service-Gateway.postman_collection.json \
+                    -e docs/postman/cards/Cards-Service-Gateway.postman_environment.json \
+                    --insecure
+
+            # Full gameflow / integration tests
+            - name: Run full gameflow Postman tests via Gateway
+              run: |
+                  newman run docs/postman/card_game_gameflow_collection.json \
+                    -e docs/postman/card_game_environment.json \
+                    --insecure
+
+            # Always tear down containers, even if tests fail
+            - name: Tear down Docker Compose
+              if: always()
+              run: docker compose down -v
