@@ -86,6 +86,7 @@ export class GameplayService {
     cardId: string,
     traceId: string,
   ): Promise<PlayResponseDto> {
+    // eslint-disable-next-line sonarjs/cognitive-complexity
     return await this.prisma.$transaction(async (tx) => {
       // 1. Fetch match with turns and selected decks
       const match = await tx.match.findUnique({
@@ -169,11 +170,7 @@ export class GameplayService {
         const playerACardId = isPlayerA ? cardId : currentTurn.cardA!;
         const playerBCardId = isPlayerA ? currentTurn.cardB! : cardId;
 
-        const outcome = await this.resolveTurn(
-          playerACardId,
-          playerBCardId,
-          traceId,
-        );
+        const outcome = await this.resolveTurn(playerACardId, playerBCardId);
 
         // Update turn with outcome
         await tx.turn.update({
@@ -245,7 +242,6 @@ export class GameplayService {
             winnerId,
             newPlayerAScore,
             newPlayerBScore,
-            traceId,
           );
 
           return {
@@ -305,7 +301,6 @@ export class GameplayService {
   private async resolveTurn(
     playerACardId: string,
     playerBCardId: string,
-    traceId: string,
   ): Promise<TurnOutcome> {
     // Fetch card details
     const [cardA, cardB] = await Promise.all([
@@ -466,7 +461,6 @@ export class GameplayService {
     winnerId: string | null,
     scoreA: number,
     scoreB: number,
-    traceId: string,
   ): Promise<void> {
     try {
       const allTurns = await this.prisma.turn.findMany({

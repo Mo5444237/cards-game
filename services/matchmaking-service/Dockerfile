@@ -36,6 +36,9 @@ FROM node:22-alpine AS production
 # Install runtime dependencies only
 RUN apk add --no-cache dumb-init openssl wget
 
+# Remove npm CLI (unused at runtime) to drop bundled glob dependency
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 # Create app user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001

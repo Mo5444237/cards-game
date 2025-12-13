@@ -10,7 +10,12 @@ import { InternalHistoryGuard } from '../common/guards/internal-history.guard';
 @Module({
   imports: [ConfigModule],
   controllers: [HistoryController, IngestController],
-  providers: [HistoryService, IngestService, JwtAuthGuard, InternalHistoryGuard],
+  providers: [
+    HistoryService,
+    IngestService,
+    JwtAuthGuard,
+    InternalHistoryGuard,
+  ],
   exports: [HistoryService, IngestService],
 })
 export class HistoryModule {}

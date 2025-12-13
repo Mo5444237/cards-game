@@ -8,12 +8,8 @@ import { AppModule } from './app.module';
 import { CorrelationIdInterceptor } from './common/interceptors';
 
 async function bootstrap() {
-  const certPath =
-    process.env.HTTPS_CERT_PATH ||
-    path.join(__dirname, '..', 'keys', 'engine-cert.pem');
-  const keyPath =
-    process.env.HTTPS_KEY_PATH ||
-    path.join(__dirname, '..', 'keys', 'engine-key.pem');
+  const certPath = path.join(process.cwd(), 'keys', 'engine-cert.pem');
+  const keyPath = path.join(process.cwd(), 'keys', 'engine-key.pem');
 
   const httpsOptions = {
     key: fs.readFileSync(keyPath),

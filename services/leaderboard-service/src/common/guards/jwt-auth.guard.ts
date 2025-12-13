@@ -12,6 +12,7 @@ import * as jwt from 'jsonwebtoken';
 import { JwtPayload } from '../types/jwt.types';
 import { firstValueFrom } from 'rxjs';
 import * as https from 'https';
+import jwkToPem from 'jwk-to-pem';
 
 interface RequestWithUser {
   headers: {
@@ -79,7 +80,11 @@ export class JwtAuthGuard implements CanActivate, OnModuleInit {
         }),
       );
 
-      if (response.data && response.data.keys && response.data.keys.length > 0) {
+      if (
+        response.data &&
+        response.data.keys &&
+        response.data.keys.length > 0
+      ) {
         const jwk = response.data.keys[0];
         this.publicKey = this.jwkToPem(jwk);
         this.logger.log('Successfully fetched and converted JWKS to PEM');
@@ -90,8 +95,7 @@ export class JwtAuthGuard implements CanActivate, OnModuleInit {
   }
 
   private jwkToPem(jwk: JWK): string {
-    const jwkToPem = require('jwk-to-pem');
-    return jwkToPem(jwk);
+    return jwkToPem(jwk as any);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
