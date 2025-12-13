@@ -24,7 +24,7 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 echo "==> [history-service] Running Prisma migrations..."
-npx prisma migrate deploy
+node node_modules/.bin/prisma migrate deploy
 
 echo "==> [history-service] Starting NestJS (HTTPS)..."
 exec node dist/main

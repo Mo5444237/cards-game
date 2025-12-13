@@ -1,4 +1,4 @@
-import { Injectable, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { MatchResultDto } from './dto';
 
@@ -82,7 +82,13 @@ export class IngestService {
   private async updatePlayerStats(
     tx: any,
     playerId: string,
-    increments: { wins?: number; losses?: number; draws?: number; matchesPlayed: number; score: number },
+    increments: {
+      wins?: number;
+      losses?: number;
+      draws?: number;
+      matchesPlayed: number;
+      score: number;
+    },
     lastMatchAt: Date,
   ): Promise<void> {
     await tx.playerStats.upsert({

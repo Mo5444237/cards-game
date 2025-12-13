@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PlayerStatsDto } from './dto';
 
@@ -13,11 +13,7 @@ export class LeaderboardService {
 
     const players = await this.prisma.playerStats.findMany({
       take: maxLimit,
-      orderBy: [
-        { score: 'desc' },
-        { wins: 'desc' },
-        { matchesPlayed: 'asc' },
-      ],
+      orderBy: [{ score: 'desc' }, { wins: 'desc' }, { matchesPlayed: 'asc' }],
     });
 
     return players.map((player, index) => ({
@@ -67,10 +63,7 @@ export class LeaderboardService {
         OR: [
           { score: { gt: player.score } },
           {
-            AND: [
-              { score: player.score },
-              { wins: { gt: player.wins } },
-            ],
+            AND: [{ score: player.score }, { wins: { gt: player.wins } }],
           },
           {
             AND: [

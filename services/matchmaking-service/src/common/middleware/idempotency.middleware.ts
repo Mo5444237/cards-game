@@ -81,7 +81,6 @@ export class IdempotencyMiddleware implements NestMiddleware {
     }
 
     // Intercept the response to cache it
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
       // Cache the response
@@ -99,7 +98,6 @@ export class IdempotencyMiddleware implements NestMiddleware {
       );
 
       // Call original json method
-      // eslint-disable-next-line @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call
       return originalJson(body);
     };
 

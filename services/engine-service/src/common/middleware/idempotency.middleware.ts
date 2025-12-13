@@ -90,7 +90,6 @@ export class IdempotencyMiddleware implements NestMiddleware {
     }
 
     // Intercept the response to cache it
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const originalJson = res.json.bind(res);
     res.json = (body: unknown) => {
       // Cache the response

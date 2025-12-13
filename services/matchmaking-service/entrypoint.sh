@@ -26,7 +26,7 @@ export TLS_KEY_PATH="$KEY_PATH"
 export TLS_CERT_PATH="$CERT_PATH"
 
 echo "==> [$SERVICE_NAME] Running Prisma migrations..."
-npx prisma migrate deploy
+node node_modules/.bin/prisma migrate deploy
 
 echo "==> [$SERVICE_NAME] Starting NestJS (HTTPS)..."
 exec node dist/main.js

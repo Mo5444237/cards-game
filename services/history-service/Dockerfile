@@ -36,6 +36,9 @@ FROM node:22-alpine AS production
 # Install runtime dependencies only
 RUN apk add --no-cache dumb-init openssl wget
 
+# Remove npm CLI (unused at runtime) to drop bundled glob dependency
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+
 WORKDIR /app
 
 # Create non-root user
@@ -56,8 +59,6 @@ RUN chmod +x /entrypoint.sh
 
 ENV NODE_ENV=production
 ENV PORT=3003
-ENV HTTPS_CERT_PATH=/app/keys/history-cert.pem
-ENV HTTPS_KEY_PATH=/app/keys/history-key.pem
 
 USER nestjs
 

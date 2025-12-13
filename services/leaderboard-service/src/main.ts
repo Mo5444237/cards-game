@@ -7,12 +7,8 @@ import { AppModule } from './app.module';
 import { CorrelationIdInterceptor } from './common/interceptors';
 
 async function bootstrap() {
-  const certPath =
-    process.env.HTTPS_CERT_PATH ||
-    path.join(__dirname, '..', 'keys', 'leaderboard-cert.pem');
-  const keyPath =
-    process.env.HTTPS_KEY_PATH ||
-    path.join(__dirname, '..', 'keys', 'leaderboard-key.pem');
+  const certPath = path.join(process.cwd(), 'keys', 'leaderboard-cert.pem');
+  const keyPath = path.join(process.cwd(), 'keys', 'leaderboard-key.pem');
 
   const httpsOptions = {
     key: fs.readFileSync(keyPath),
@@ -61,9 +57,7 @@ async function bootstrap() {
   const port = process.env.PORT || 3004;
   await app.listen(port);
 
-  logger.log(
-    `Leaderboard Service is running on: https://localhost:${port}`,
-  );
+  logger.log(`Leaderboard Service is running on: https://localhost:${port}`);
   logger.log(`Health check available at: https://localhost:${port}/health`);
   logger.log(
     `API Documentation (Swagger UI): https://localhost:${port}/api-docs`,
