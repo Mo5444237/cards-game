@@ -7,8 +7,6 @@ services:
             POSTGRES_USER: player_user
             POSTGRES_PASSWORD: player_pass
             POSTGRES_DB: player_db
-        ports:
-            - "5434:5432"
         volumes:
             - player_db_data:/var/lib/postgresql/data
         networks:
@@ -24,8 +22,6 @@ services:
             context: ./services/player-service
             dockerfile: Dockerfile
         container_name: player-service
-        ports:
-            - "3004:5000"
         environment:
             DATABASE_URL: postgresql://player_user:player_pass@player-db:5432/player_db
             PORT: 5000
@@ -75,8 +71,6 @@ services:
             context: ./services/cards-service
             dockerfile: Dockerfile
         container_name: cards-service
-        ports:
-            - "3000:8000"
         networks:
             - cards-game-network
         restart: unless-stopped
@@ -95,8 +89,6 @@ services:
             POSTGRES_USER: history_user
             POSTGRES_PASSWORD: history_pass
             POSTGRES_DB: history_db
-        ports:
-            - "5436:5432"
         volumes:
             - history_db_data:/var/lib/postgresql/data
         networks:
@@ -115,8 +107,6 @@ services:
             args:
                 BUILDKIT_INLINE_CACHE: 1
         container_name: history-service
-        ports:
-            - "3003:3003"
         environment:
             DATABASE_URL: postgresql://history_user:history_pass@history-db:5432/history_db
             PORT: 3003
@@ -158,8 +148,6 @@ services:
             POSTGRES_USER: engine_user
             POSTGRES_PASSWORD: engine_pass
             POSTGRES_DB: engine_db
-        ports:
-            - "5433:5432"
         volumes:
             - engine_db_data:/var/lib/postgresql/data
         networks:
@@ -178,8 +166,6 @@ services:
             args:
                 BUILDKIT_INLINE_CACHE: 1
         container_name: engine-service
-        ports:
-            - "3002:3002"
         environment:
             DATABASE_URL: postgresql://engine_user:engine_pass@engine-db:5432/engine_db
             PORT: 3002
@@ -240,8 +226,6 @@ services:
             POSTGRES_USER: matchmaking_user
             POSTGRES_PASSWORD: matchmaking_pass
             POSTGRES_DB: matchmaking_db
-        ports:
-            - "5432:5432"
         volumes:
             - matchmaking_db_data:/var/lib/postgresql/data
         networks:
@@ -264,8 +248,6 @@ services:
             args:
                 BUILDKIT_INLINE_CACHE: 1
         container_name: matchmaking-service
-        ports:
-            - "3001:3001"
         environment:
             DATABASE_URL: postgresql://matchmaking_user:matchmaking_pass@matchmaking-db:5432/matchmaking_db
             PORT: 3001
@@ -311,8 +293,6 @@ services:
             POSTGRES_USER: leaderboard_user
             POSTGRES_PASSWORD: leaderboard_pass
             POSTGRES_DB: leaderboard_db
-        ports:
-            - "5437:5432"
         volumes:
             - leaderboard_db_data:/var/lib/postgresql/data
         networks:
@@ -335,8 +315,6 @@ services:
             args:
                 BUILDKIT_INLINE_CACHE: 1
         container_name: leaderboard-service
-        ports:
-            - "3006:3004"
         environment:
             DATABASE_URL: postgresql://leaderboard_user:leaderboard_pass@leaderboard-db:5432/leaderboard_db
             PORT: 3004
@@ -378,8 +356,6 @@ services:
             POSTGRES_USER: auth_user
             POSTGRES_PASSWORD: auth_pass
             POSTGRES_DB: auth_db
-        ports:
-            - "5435:5432"
         volumes:
             - auth_db_data:/var/lib/postgresql/data
         networks:
@@ -395,8 +371,6 @@ services:
             context: ./services/auth-service
             dockerfile: Dockerfile
         container_name: auth-service
-        ports:
-            - "3005:5000"
         environment:
             DATABASE_URL: postgresql://auth_user:auth_pass@auth-db:5432/auth_db
             PORT: 5000
