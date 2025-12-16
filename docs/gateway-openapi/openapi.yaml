@@ -1,0 +1,1221 @@
+openapi: 3.0.3
+info:
+    title: Cards Game API Gateway
+    description: |
+        Complete API specification for the Cards Game Gateway - the single entry point for all client requests.
+
+        ## Services
+        - **Auth Service** (`/auth/*`)
+        - **Player Service** (`/players/*`)
+        - **Cards Service** (`/api/cards/*`)
+        - **Matchmaking Service** (`/api/lobbies/*`)
+        - **Engine Service** (`/api/matches/*`)
+        - **History Service** (`/api/history/*`)
+        - **Leaderboard Service** (`/api/leaderboard/*`)
+
+        ## Authentication
+        1. First register via `POST /auth/register` or login via `POST /auth/token`
+        2. Copy the `accessToken` from the response
+        3. Click the **Authorize** button (🔓 icon) at the top of this page
+        4. Enter: `Bearer <your-access-token>`
+        5. Click Authorize
+
+        ## Using Swagger UI
+        - For HTTPS: Use `https://localhost` (accept self-signed certificate)
+        - For HTTP: Use `http://localhost` (will redirect to HTTPS)
+        - Most endpoints require authentication - use the Authorize button first
+
+    version: 1.0.0
+
+servers:
+    - url: https://localhost
+      description: Local HTTPS (primary) - Accept self-signed certificate
+    - url: http://localhost
+      description: Local HTTP (redirects to HTTPS)
+
+tags:
+    - name: Gateway
+      description: Gateway health checks
+    - name: Authentication
+      description: User authentication (Auth Service)
+    - name: Players
+      description: Player profiles (Player Service)
+    - name: Cards
+      description: Card catalog (Cards Service)
+    - name: Matchmaking
+      description: Lobbies and matchmaking (Matchmaking Service)
+    - name: Matches
+      description: Game matches and gameplay (Engine Service)
+    - name: History
+      description: Match history (History Service)
+    - name: Leaderboard
+      description: Rankings and stats (Leaderboard Service)
+
+paths:
+    # ==================== GATEWAY HEALTH ====================
+    /health:
+        get:
+            tags: [Gateway]
+            summary: Gateway health check
+            responses:
+                "200":
+                    description: Gateway is healthy
+                    content:
+                        text/plain:
+                            schema:
+                                type: string
+                                example: "Gateway is healthy\n"
+
+    /api/health/auth:
+        get:
+            tags: [Gateway]
+            summary: Auth service health
+            responses:
+                "200":
+                    description: Auth service is healthy
+                "503":
+                    description: Auth service unavailable
+
+    /api/health/player:
+        get:
+            tags: [Gateway]
+            summary: Player service health
+            responses:
+                "200":
+                    description: Player service is healthy
+                "503":
+                    description: Player service unavailable
+
+    /api/health/cards:
+        get:
+            tags: [Gateway]
+            summary: Cards service health
+            responses:
+                "200":
+                    description: Cards service is healthy
+                "503":
+                    description: Cards service unavailable
+
+    /api/health/matchmaking:
+        get:
+            tags: [Gateway]
+            summary: Matchmaking service health
+            responses:
+                "200":
+                    description: Matchmaking service is healthy
+                "503":
+                    description: Matchmaking service unavailable
+
+    /api/health/engine:
+        get:
+            tags: [Gateway]
+            summary: Engine service health
+            responses:
+                "200":
+                    description: Engine service is healthy
+                "503":
+                    description: Engine service unavailable
+
+    /api/health/history:
+        get:
+            tags: [Gateway]
+            summary: History service health
+            responses:
+                "200":
+                    description: History service is healthy
+                "503":
+                    description: History service unavailable
+
+    /api/health/leaderboard:
+        get:
+            tags: [Gateway]
+            summary: Leaderboard service health
+            responses:
+                "200":
+                    description: Leaderboard service is healthy
+                "503":
+                    description: Leaderboard service unavailable
+
+    # ==================== AUTH SERVICE ====================
+    /auth/register:
+        post:
+            tags: [Authentication]
+            summary: Register new user
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [displayName, email, password]
+                            properties:
+                                displayName:
+                                    type: string
+                                email:
+                                    type: string
+                                    format: email
+                                password:
+                                    type: string
+                                    minLength: 8
+            responses:
+                "201":
+                    description: User created
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    id:
+                                        type: string
+                "409":
+                    description: Email already registered
+                "422":
+                    description: Validation error
+
+    /auth/token:
+        post:
+            tags: [Authentication]
+            summary: Generate access token (login)
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [email, password]
+                            properties:
+                                email:
+                                    type: string
+                                password:
+                                    type: string
+            responses:
+                "200":
+                    description: Authentication successful
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenResponse"
+                "401":
+                    description: Invalid credentials
+                "422":
+                    description: Missing fields
+
+    /auth/refresh:
+        post:
+            tags: [Authentication]
+            summary: Refresh access token
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [refreshToken]
+                            properties:
+                                refreshToken:
+                                    type: string
+            responses:
+                "201":
+                    description: Token refreshed
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/TokenResponse"
+                "401":
+                    description: Invalid refresh token
+
+    /auth/logout:
+        post:
+            tags: [Authentication]
+            summary: Logout (invalidate refresh token)
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [refreshToken]
+                            properties:
+                                refreshToken:
+                                    type: string
+            responses:
+                "204":
+                    description: Successfully logged out
+                "401":
+                    description: Invalid refresh token
+
+    /auth/.well-known/jwks.json:
+        get:
+            tags: [Authentication]
+            summary: Public JWKS key set
+            responses:
+                "200":
+                    description: JWKS keys
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    keys:
+                                        type: array
+                                        items:
+                                            type: object
+                                            properties:
+                                                kid:
+                                                    type: string
+                                                kty:
+                                                    type: string
+                                                use:
+                                                    type: string
+                                                alg:
+                                                    type: string
+                                                n:
+                                                    type: string
+                                                e:
+                                                    type: string
+
+    # ==================== PLAYER SERVICE ====================
+    /players/{uuid}/public:
+        get:
+            tags: [Players]
+            summary: Get public player information
+            parameters:
+                - name: uuid
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Public player profile
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerPublic"
+                "404":
+                    description: Player not found
+
+    /players/me:
+        get:
+            tags: [Players]
+            summary: Get my profile
+            security:
+                - bearerAuth: []
+            responses:
+                "200":
+                    description: Full player profile
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerFull"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Player not found
+
+        patch:
+            tags: [Players]
+            summary: Update my profile
+            security:
+                - bearerAuth: []
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            properties:
+                                email:
+                                    type: string
+                                displayName:
+                                    type: string
+                                avatarUrl:
+                                    type: string
+                                countryCode:
+                                    type: string
+            responses:
+                "200":
+                    description: Profile updated
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerFull"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "422":
+                    description: Validation error
+
+    # ==================== CARDS SERVICE ====================
+    /api/cards:
+        get:
+            tags: [Cards]
+            summary: List cards
+            parameters:
+                - name: element
+                  in: query
+                  schema:
+                      type: string
+                      enum: [FIRE, WATER, EARTH]
+                - name: powerMin
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 10
+                - name: powerMax
+                  in: query
+                  schema:
+                      type: integer
+                      minimum: 1
+                      maximum: 10
+            responses:
+                "200":
+                    description: Card list
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    data:
+                                        type: array
+                                        items:
+                                            $ref: "#/components/schemas/Card"
+                                    meta:
+                                        type: object
+                                        properties:
+                                            total:
+                                                type: integer
+                "422":
+                    description: Validation error
+
+    /api/cards/{card_id}:
+        get:
+            tags: [Cards]
+            summary: Get card by ID
+            parameters:
+                - name: card_id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+            responses:
+                "200":
+                    description: Card details
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Card"
+                "404":
+                    description: Card not found
+
+    # ==================== MATCHMAKING SERVICE ====================
+    /api/lobbies:
+        post:
+            tags: [Matchmaking]
+            summary: Create lobby
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "201":
+                    description: Lobby created
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    lobbyId:
+                                        type: string
+                                    status:
+                                        type: string
+                                        enum: [OPEN, FULL, STARTED, CANCELLED]
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "409":
+                    description: Player already in lobby
+                "422":
+                    description: Missing idempotency key
+
+    /api/lobbies/{id}:
+        get:
+            tags: [Matchmaking]
+            summary: Get lobby status
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Lobby details
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    lobbyId:
+                                        type: string
+                                    status:
+                                        type: string
+                                    ownerId:
+                                        type: string
+                                    players:
+                                        type: array
+                                        items:
+                                            type: string
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    description: Not in lobby
+                "404":
+                    description: Lobby not found
+
+    /api/lobbies/{id}/join:
+        post:
+            tags: [Matchmaking]
+            summary: Join lobby
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Joined lobby
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    lobbyId:
+                                        type: string
+                                    status:
+                                        type: string
+                                    players:
+                                        type: array
+                                        items:
+                                            type: string
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Lobby not found
+                "409":
+                    description: Lobby full or already started
+
+    /api/lobbies/{id}/leave:
+        post:
+            tags: [Matchmaking]
+            summary: Leave lobby
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Left lobby
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Lobby not found
+
+    /api/lobbies/{id}/start:
+        post:
+            tags: [Matchmaking]
+            summary: Start match from lobby
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: id
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "201":
+                    description: Match started
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    state:
+                                        type: string
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    description: Not lobby owner
+                "404":
+                    description: Lobby not found
+                "409":
+                    description: Lobby not full
+
+    # ==================== ENGINE SERVICE ====================
+    /api/matches:
+        post:
+            tags: [Matches]
+            summary: Create match (internal)
+            parameters:
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [playerAId, playerBId]
+                            properties:
+                                playerAId:
+                                    type: string
+                                    format: uuid
+                                playerBId:
+                                    type: string
+                                    format: uuid
+            responses:
+                "201":
+                    description: Match created
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    status:
+                                        type: string
+                "400":
+                    description: Bad request
+
+    /api/matches/{matchId}:
+        get:
+            tags: [Matches]
+            summary: Get match state
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Match state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    status:
+                                        type: string
+                                    you:
+                                        type: string
+                                    currentTurn:
+                                        type: integer
+                                    score:
+                                        type: object
+                                        properties:
+                                            A:
+                                                type: integer
+                                            B:
+                                                type: integer
+                                    used:
+                                        type: object
+                                    winnerId:
+                                        type: string
+                                        nullable: true
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Match not found
+
+    /api/matches/{matchId}/start:
+        post:
+            tags: [Matches]
+            summary: Start match and initialize draft
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Match started, draft initialized
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    status:
+                                        type: string
+                                    currentTurn:
+                                        type: integer
+                "404":
+                    description: Match not found
+                "409":
+                    description: Invalid match state
+
+    /api/matches/{matchId}/draft:
+        get:
+            tags: [Matches]
+            summary: Get draft state
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Draft state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    status:
+                                        type: string
+                                    pool:
+                                        type: array
+                                        items:
+                                            type: string
+                                    pickIndex:
+                                        type: integer
+                                    nextPlayerId:
+                                        type: string
+                                    picks:
+                                        type: array
+                                    timeLeftSec:
+                                        type: integer
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Match not found
+                "409":
+                    description: Not in draft phase
+
+    /api/matches/{matchId}/draft/pick:
+        post:
+            tags: [Matches]
+            summary: Make draft pick
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/IdempotencyKey"
+                - $ref: "#/components/parameters/CorrelationId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [cardId]
+                            properties:
+                                cardId:
+                                    type: string
+                                    pattern: "^[FWE]([1-9]|10)$"
+            responses:
+                "200":
+                    description: Pick accepted
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    accepted:
+                                        type: boolean
+                                    pickNo:
+                                        type: integer
+                                    nextPlayerId:
+                                        type: string
+                                    draftComplete:
+                                        type: boolean
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "400":
+                    description: Not your turn or invalid card
+                "404":
+                    description: Match not found
+
+    /api/matches/{matchId}/turn:
+        get:
+            tags: [Matches]
+            summary: Get current turn state
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Turn state
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    currentTurn:
+                                        type: integer
+                                    nextPlayerId:
+                                        type: string
+                                    playerAScore:
+                                        type: integer
+                                    playerBScore:
+                                        type: integer
+                                    timeLeftSec:
+                                        type: integer
+                                    currentTurnState:
+                                        type: string
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Match not found
+
+    /api/matches/{matchId}/play:
+        post:
+            tags: [Matches]
+            summary: Play card
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema:
+                            type: object
+                            required: [cardId]
+                            properties:
+                                cardId:
+                                    type: string
+                                    pattern: "^[FWE]([1-9]|10)$"
+            responses:
+                "200":
+                    description: Card played
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    accepted:
+                                        type: boolean
+                                    turnNumber:
+                                        type: integer
+                                    outcome:
+                                        type: string
+                                    nextPlayerId:
+                                        type: string
+                                    matchCompleted:
+                                        type: boolean
+                                    finalScores:
+                                        type: object
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "400":
+                    description: Invalid card or not in gameplay
+                "404":
+                    description: Match not found
+
+    /api/matches/{matchId}/surrender:
+        post:
+            tags: [Matches]
+            summary: Surrender match
+            description: Player forfeits the match. Opponent is declared winner. Match status becomes COMPLETED.
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Match surrendered successfully
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                        format: uuid
+                                    status:
+                                        type: string
+                                        example: COMPLETED
+                                    winnerId:
+                                        type: string
+                                        format: uuid
+                                    message:
+                                        type: string
+                                        example: Match forfeited. Opponent wins.
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    description: Not a participant in this match
+                "404":
+                    description: Match not found
+                "409":
+                    description: Match is already finished
+
+    # ==================== HISTORY SERVICE ====================
+    /api/history/matches/{matchId}:
+        get:
+            tags: [History]
+            summary: Get match details with turn history
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+            responses:
+                "200":
+                    description: Match details
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                    playerAId:
+                                        type: string
+                                    playerBId:
+                                        type: string
+                                    winnerId:
+                                        type: string
+                                        nullable: true
+                                    scoreA:
+                                        type: integer
+                                    scoreB:
+                                        type: integer
+                                    turns:
+                                        type: array
+                                        items:
+                                            type: object
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    description: Not a participant
+                "404":
+                    description: Match not found
+
+    /api/history/players/me/matches:
+        get:
+            tags: [History]
+            summary: Get my match history
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      default: 1
+                      minimum: 1
+                - name: pageSize
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+            responses:
+                "200":
+                    description: Match history
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                    page:
+                                        type: integer
+                                    pageSize:
+                                        type: integer
+                                    total:
+                                        type: integer
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+
+    /api/history/players/{playerId}/matches:
+        get:
+            tags: [History]
+            summary: Get player match history
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: playerId
+                  in: path
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+                - name: page
+                  in: query
+                  schema:
+                      type: integer
+                      default: 1
+                      minimum: 1
+                - name: pageSize
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+            responses:
+                "200":
+                    description: Match history
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                    page:
+                                        type: integer
+                                    pageSize:
+                                        type: integer
+                                    total:
+                                        type: integer
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+
+    # ==================== LEADERBOARD SERVICE ====================
+    /api/leaderboard/top:
+        get:
+            tags: [Leaderboard]
+            summary: Get top players
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: limit
+                  in: query
+                  schema:
+                      type: integer
+                      default: 10
+                      minimum: 1
+                      maximum: 100
+            responses:
+                "200":
+                    description: Top players
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    items:
+                                        type: array
+                                        items:
+                                            $ref: "#/components/schemas/PlayerStats"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+
+    /api/leaderboard/players/me:
+        get:
+            tags: [Leaderboard]
+            summary: Get my stats and rank
+            security:
+                - bearerAuth: []
+            responses:
+                "200":
+                    description: Player stats
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerStats"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Stats not found
+
+    /api/leaderboard/players/{playerId}:
+        get:
+            tags: [Leaderboard]
+            summary: Get player stats and rank
+            security:
+                - bearerAuth: []
+            parameters:
+                - name: playerId
+                  in: query
+                  required: true
+                  schema:
+                      type: string
+                      format: uuid
+            responses:
+                "200":
+                    description: Player stats
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/PlayerStats"
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "404":
+                    description: Stats not found
+
+components:
+    securitySchemes:
+        bearerAuth:
+            type: http
+            scheme: bearer
+            bearerFormat: JWT
+
+    parameters:
+        MatchId:
+            name: matchId
+            in: path
+            required: true
+            schema:
+                type: string
+                format: uuid
+
+        IdempotencyKey:
+            name: Idempotency-Key
+            in: header
+            required: true
+            schema:
+                type: string
+                format: uuid
+            description: Unique key to prevent duplicate operations
+
+        CorrelationId:
+            name: X-Correlation-Id
+            in: header
+            schema:
+                type: string
+                format: uuid
+            description: Request tracing ID
+
+    schemas:
+        TokenResponse:
+            type: object
+            properties:
+                accessToken:
+                    type: string
+                tokenType:
+                    type: string
+                    example: Bearer
+                expiresIn:
+                    type: integer
+                    example: 900
+                refreshToken:
+                    type: string
+
+        PlayerPublic:
+            type: object
+            properties:
+                id:
+                    type: string
+                displayName:
+                    type: string
+                avatarUrl:
+                    type: string
+                    nullable: true
+                countryCode:
+                    type: string
+                    nullable: true
+
+        PlayerFull:
+            type: object
+            properties:
+                id:
+                    type: string
+                email:
+                    type: string
+                displayName:
+                    type: string
+                avatarUrl:
+                    type: string
+                    nullable: true
+                countryCode:
+                    type: string
+                    nullable: true
+                createdAt:
+                    type: string
+                    format: date-time
+                updatedAt:
+                    type: string
+                    format: date-time
+
+        Card:
+            type: object
+            properties:
+                id:
+                    type: string
+                name:
+                    type: string
+                element:
+                    type: string
+                    enum: [FIRE, WATER, EARTH]
+                power:
+                    type: integer
+                    minimum: 1
+                    maximum: 10
+                imageUrl:
+                    type: string
+                    format: uri
+                description:
+                    type: string
+
+        PlayerStats:
+            type: object
+            properties:
+                playerId:
+                    type: string
+                matchesPlayed:
+                    type: integer
+                wins:
+                    type: integer
+                losses:
+                    type: integer
+                draws:
+                    type: integer
+                score:
+                    type: integer
+                rank:
+                    type: integer
+                    nullable: true
+
+    responses:
+        Unauthorized:
+            description: Invalid or missing JWT token
+            content:
+                application/json:
+                    schema:
+                        type: object
+                        properties:
+                            error:
+                                type: object
+                                properties:
+                                    code:
+                                        type: string
+                                    message:
+                                        type: string
