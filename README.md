@@ -120,6 +120,8 @@ Or import `card_game_gameflow_collection.json` into Postman Desktop for interact
 
 ### Performance Tests
 
+> **📊 Note:** Performance testing with Locust is currently limited due to rate limiting implemented on the API Gateway (to prevent DoS and brute force attacks). For performance test results, see the pre-rate-limiting test run available in `docs/performance/`.
+
 Performance tests use Locust for load testing:
 
 ```bash
@@ -128,11 +130,13 @@ cd docs/performance
 # Install Locust
 pip install locust
 
-# Run performance tests
+# Run performance tests (limited by rate limiting)
 locust -f locustfile.py --host=https://localhost
 
 # Access Locust web interface at http://localhost:8089
 ```
+
+**Note:** The gateway now implements rate limiting for security. See `docs/performance/README.md` for detailed performance test results from before rate limiting was enabled.
 
 ## API Access
 
