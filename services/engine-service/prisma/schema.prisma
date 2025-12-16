@@ -30,17 +30,18 @@ enum TurnOutcome {
 
 // Main matches table
 model Match {
-  id           String      @id @default(uuid()) @db.Uuid
-  playerAId    String      @map("player_a_id") @db.Uuid
-  playerBId    String      @map("player_b_id") @db.Uuid
-  status       MatchStatus @default(CREATED)
-  scoreA       Int         @default(0) @map("score_a")
-  scoreB       Int         @default(0) @map("score_b")
-  currentTurn  Int         @default(1) @map("current_turn")
-  nextPlayerId String?     @map("next_player_id") @db.Uuid
-  winnerId     String?     @map("winner_id") @db.Uuid
-  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String      @id @default(uuid()) @db.Uuid
+  playerAId       String      @map("player_a_id") @db.Uuid
+  playerBId       String      @map("player_b_id") @db.Uuid
+  status          MatchStatus @default(CREATED)
+  scoreA          Int         @default(0) @map("score_a")
+  scoreB          Int         @default(0) @map("score_b")
+  currentTurn     Int         @default(1) @map("current_turn")
+  nextPlayerId    String?     @map("next_player_id") @db.Uuid
+  winnerId        String?     @map("winner_id") @db.Uuid
+  turnStartedAt   DateTime?   @map("turn_started_at") @db.Timestamptz(6)
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   draftPool     DraftPool?
   draftPicks    DraftPick[]
@@ -55,13 +56,14 @@ model Match {
 
 // Draft pool for snake draft selection
 model DraftPool {
-  matchId      String @id @map("match_id") @db.Uuid
-  pool         Json   // 24 cards: 8 FIRE, 8 WATER, 8 EARTH
-  pickIndex    Int    @default(1) @map("pick_index")
-  nextPlayerId String @map("next_player_id") @db.Uuid
-  timeLeftSec  Int    @default(45) @map("time_left_sec")
-  timeoutsA    Int    @default(0) @map("timeouts_a")
-  timeoutsB    Int    @default(0) @map("timeouts_b")
+  matchId       String   @id @map("match_id") @db.Uuid
+  pool          Json     // 24 cards: 8 FIRE, 8 WATER, 8 EARTH
+  pickIndex     Int      @default(1) @map("pick_index")
+  nextPlayerId  String   @map("next_player_id") @db.Uuid
+  timeLeftSec   Int      @default(45) @map("time_left_sec")
+  timeoutsA     Int      @default(0) @map("timeouts_a")
+  timeoutsB     Int      @default(0) @map("timeouts_b")
+  turnStartedAt DateTime @default(now()) @map("turn_started_at") @db.Timestamptz(6)
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 

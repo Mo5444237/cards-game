@@ -80,6 +80,14 @@ export class DraftService {
       cardId: pick.cardId,
     }));
 
+    // Calculate real-time remaining seconds
+    const turnStartedAt = match.draftPool.turnStartedAt;
+    const now = new Date();
+    const elapsedSeconds = Math.floor(
+      (now.getTime() - turnStartedAt.getTime()) / 1000,
+    );
+    const timeLeftSec = Math.max(0, 45 - elapsedSeconds);
+
     return new DraftSnapshotDto({
       matchId: match.id,
       status: match.status,
@@ -87,7 +95,7 @@ export class DraftService {
       pickIndex: match.draftPool.pickIndex,
       nextPlayerId: match.draftPool.nextPlayerId,
       picks,
-      timeLeftSec: match.draftPool.timeLeftSec,
+      timeLeftSec,
     });
   }
 
@@ -130,6 +138,18 @@ export class DraftService {
     // Check if it's the player's turn
     if (match.draftPool.nextPlayerId !== userId) {
       throw new NotYourTurnException(matchId, traceId);
+    }
+
+    // Check for timeout - if more than 45 seconds elapsed, handle timeout
+    const turnStartedAt = match.draftPool.turnStartedAt;
+    const now = new Date();
+    const elapsedSeconds = Math.floor(
+      (now.getTime() - turnStartedAt.getTime()) / 1000,
+    );
+
+    if (elapsedSeconds > 45) {
+      // Timeout occurred - increment timeout counter and auto-pick random card
+      return await this.handleTimeout(match, userId, traceId);
     }
 
     // Parse pool
@@ -191,6 +211,7 @@ export class DraftService {
           pickIndex: nextPickIndex,
           nextPlayerId,
           timeLeftSec: 45, // Reset timer
+          turnStartedAt: new Date(), // Reset timestamp for next turn
         },
       });
 
@@ -455,6 +476,7 @@ export class DraftService {
         data: {
           status: MatchStatus.IN_PROGRESS,
           nextPlayerId: playerAId, // Player A goes first in gameplay
+          turnStartedAt: new Date(), // Start timer for first gameplay turn
         },
       });
     });
@@ -462,5 +484,158 @@ export class DraftService {
     this.logger.log(
       `[${traceId}] Draft finalized, match ${matchId} now IN_PROGRESS`,
     );
+  }
+
+  /**
+   * Handle timeout - auto-pick random valid card
+   */
+  private async handleTimeout(
+    match: any,
+    userId: string,
+    traceId?: string,
+  ): Promise<PickResponseDto> {
+    this.logger.warn(
+      `[${traceId}] Timeout for player ${userId} in match ${match.id}`,
+    );
+
+    const isPlayerA = match.playerAId === userId;
+    const timeoutField = isPlayerA ? 'timeoutsA' : 'timeoutsB';
+    const currentTimeouts = match.draftPool[timeoutField];
+
+    // If this is the second timeout, forfeit the match
+    if (currentTimeouts >= 1) {
+      await this.forfeitMatch(match.id, userId, traceId);
+      throw new IllegalPickException(
+        'Match forfeited due to 2 timeouts',
+        traceId,
+      );
+    }
+
+    // Auto-pick a random valid card
+    const pool = match.draftPool.pool as unknown as Card[];
+    const pickedCardIds = new Set(match.draftPicks.map((p) => p.cardId));
+    const availableCards = pool.filter((card) => !pickedCardIds.has(card.id));
+
+    // Get player's current picks for validation
+    const playerPicks = match.draftPicks
+      .filter((p) => p.playerId === userId)
+      .map((p) => p.cardId);
+
+    // Find a valid card (try all available cards)
+    let validCard: Card | null = null;
+    for (const card of availableCards) {
+      try {
+        await this.validatePick(
+          card,
+          playerPicks,
+          match.draftPicks,
+          pool,
+          match.playerAId,
+          match.playerBId,
+          traceId,
+        );
+        validCard = card;
+        break;
+      } catch (error) {
+        // Try next card
+        continue;
+      }
+    }
+
+    // If no valid card found, pick the first available (should never happen)
+    if (!validCard && availableCards.length > 0) {
+      validCard = availableCards[0];
+    }
+
+    if (!validCard) {
+      throw new Error('No valid cards available for auto-pick');
+    }
+
+    // Execute the auto-pick
+    const currentPickIndex = match.draftPool.pickIndex;
+    const nextPickIndex = currentPickIndex + 1;
+    const nextPlayerId = this.getNextPickerId(
+      nextPickIndex,
+      match.playerAId,
+      match.playerBId,
+    );
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      // Create draft pick record
+      await tx.draftPick.create({
+        data: {
+          matchId: match.id,
+          pickNo: currentPickIndex,
+          playerId: userId,
+          cardId: validCard.id,
+        },
+      });
+
+      // Update draft pool with timeout increment
+      await tx.draftPool.update({
+        where: { matchId: match.id },
+        data: {
+          pickIndex: nextPickIndex,
+          nextPlayerId,
+          timeLeftSec: 45,
+          turnStartedAt: new Date(),
+          [timeoutField]: currentTimeouts + 1,
+        },
+      });
+
+      return { pickNo: currentPickIndex, nextPlayerId };
+    });
+
+    // Check if draft is complete
+    const draftComplete = currentPickIndex === 20;
+    if (draftComplete) {
+      await this.finalizeDraft(
+        match.id,
+        match.playerAId,
+        match.playerBId,
+        traceId,
+      );
+    }
+
+    this.logger.warn(
+      `[${traceId}] Auto-picked card ${validCard.id} for player ${userId} (timeout)`,
+    );
+
+    return new PickResponseDto({
+      accepted: true,
+      pickNo: result.pickNo,
+      nextPlayerId: result.nextPlayerId,
+      draftComplete,
+    });
+  }
+
+  /**
+   * Forfeit match due to excessive timeouts
+   */
+  private async forfeitMatch(
+    matchId: string,
+    playerId: string,
+    traceId?: string,
+  ): Promise<void> {
+    this.logger.warn(
+      `[${traceId}] Forfeiting match ${matchId} for player ${playerId}`,
+    );
+
+    const match = await this.prisma.match.findUnique({
+      where: { id: matchId },
+    });
+
+    if (!match) return;
+
+    const winnerId =
+      match.playerAId === playerId ? match.playerBId : match.playerAId;
+
+    await this.prisma.match.update({
+      where: { id: matchId },
+      data: {
+        status: MatchStatus.FORFEITED,
+        winnerId,
+      },
+    });
   }
 }

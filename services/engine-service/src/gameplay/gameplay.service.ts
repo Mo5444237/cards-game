@@ -61,13 +61,23 @@ export class GameplayService {
       (t) => t.turnNo === match.currentTurn,
     );
 
+    // Calculate real-time remaining seconds for gameplay turns
+    let timeLeftSec = 45;
+    if (match.turnStartedAt) {
+      const now = new Date();
+      const elapsedSeconds = Math.floor(
+        (now.getTime() - match.turnStartedAt.getTime()) / 1000,
+      );
+      timeLeftSec = Math.max(0, 45 - elapsedSeconds);
+    }
+
     return {
       matchId: match.id,
       currentTurn: match.currentTurn,
       nextPlayerId: match.nextPlayerId,
       playerAScore: match.scoreA,
       playerBScore: match.scoreB,
-      timeLeftSec: match.draftPool?.timeLeftSec || 45,
+      timeLeftSec,
       currentTurnState: {
         turnNumber: match.currentTurn,
         playerACardId: currentTurnData?.cardA || null,
@@ -115,6 +125,28 @@ export class GameplayService {
       // 2. Verify it's the player's turn
       if (match.nextPlayerId !== playerId) {
         throw new NotYourTurnException(matchId);
+      }
+
+      // 2.1. Check for timeout - if more than 45 seconds elapsed
+      if (match.turnStartedAt) {
+        const now = new Date();
+        const elapsedSeconds = Math.floor(
+          (now.getTime() - match.turnStartedAt.getTime()) / 1000,
+        );
+
+        if (elapsedSeconds > 45) {
+          // Timeout - auto-play a random card for this player
+          const randomCard = await this.handleGameplayTimeout(
+            tx,
+            match,
+            playerId,
+            traceId,
+          );
+          cardId = randomCard;
+          this.logger.warn(
+            `[${traceId}] Player ${playerId} timed out, auto-playing ${cardId}`,
+          );
+        }
       }
 
       // 3. Determine if player is A or B
@@ -263,6 +295,7 @@ export class GameplayService {
               nextPlayerId: match.playerAId, // Player A always starts each turn
               scoreA: newPlayerAScore,
               scoreB: newPlayerBScore,
+              turnStartedAt: new Date(), // Reset timer for next turn
             },
           });
 
@@ -282,6 +315,7 @@ export class GameplayService {
           where: { id: matchId },
           data: {
             nextPlayerId: opponentId,
+            turnStartedAt: new Date(), // Reset timer for opponent's turn
           },
         });
 
@@ -502,5 +536,47 @@ export class GameplayService {
         `Failed to emit match summary for match ${matchId}: ${errorMessage}`,
       );
     }
+  }
+
+  /**
+   * Handle gameplay timeout - auto-play random valid card
+   */
+  private async handleGameplayTimeout(
+    tx: any,
+    match: any,
+    playerId: string,
+    traceId?: string,
+  ): Promise<string> {
+    this.logger.warn(
+      `[${traceId}] Gameplay timeout for player ${playerId} in match ${match.id}`,
+    );
+
+    // Get player's deck
+    const playerDeck = match.selectedDecks.find((d) => d.playerId === playerId);
+
+    if (!playerDeck) {
+      throw new Error('Player deck not found');
+    }
+
+    const deckCards = playerDeck.cards as string[];
+    const isPlayerA = playerId === match.playerAId;
+
+    // Find cards that haven't been played yet
+    const availableCards = deckCards.filter((cardId) => {
+      const alreadyPlayed = match.turns.some(
+        (t) =>
+          (isPlayerA && t.cardA === cardId) ||
+          (!isPlayerA && t.cardB === cardId),
+      );
+      return !alreadyPlayed;
+    });
+
+    if (availableCards.length === 0) {
+      throw new Error('No cards available to play');
+    }
+
+    // Pick a random card
+    const randomIndex = Math.floor(Math.random() * availableCards.length);
+    return availableCards[randomIndex];
   }
 }

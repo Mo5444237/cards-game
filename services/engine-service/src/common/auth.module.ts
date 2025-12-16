@@ -2,6 +2,8 @@ import { Module, Global } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
 import { ConfigModule } from '@nestjs/config';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
+import { InternalMatchmakingGuard } from './guards/internal-matchmaking.guard';
+import { JwtOrInternalGuard } from './guards/jwt-or-internal.guard';
 
 @Global()
 @Module({
@@ -12,7 +14,12 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
     }),
     ConfigModule,
   ],
-  providers: [JwtAuthGuard],
-  exports: [JwtAuthGuard, HttpModule],
+  providers: [JwtAuthGuard, InternalMatchmakingGuard, JwtOrInternalGuard],
+  exports: [
+    JwtAuthGuard,
+    InternalMatchmakingGuard,
+    JwtOrInternalGuard,
+    HttpModule,
+  ],
 })
 export class AuthModule {}
