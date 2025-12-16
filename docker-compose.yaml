@@ -176,6 +176,7 @@ services:
             INTERNAL_HISTORY_SECRET: dev-history-secret
             LEADERBOARD_SERVICE_URL: https://leaderboard-service:3004
             INTERNAL_LEADERBOARD_SECRET: dev-leaderboard-secret
+            INTERNAL_ENGINE_SECRET: dev-engine-secret
             # Mock mode flags for other services
             MOCK_HISTORY: "false"
             USE_MOCK_CARDS: "false"
@@ -253,6 +254,8 @@ services:
             PORT: 3001
             NODE_ENV: development
             ENGINE_SERVICE_URL: https://engine-service:3002/api
+            # Internal authentication to engine
+            INTERNAL_ENGINE_SECRET: dev-engine-secret
             # JWT
             JWT_PUBLIC_KEY_PATH: ./keys/public.pem
             INTERNAL_JWT_PRIVATE_KEY_PATH: ./keys/internal-private.pem

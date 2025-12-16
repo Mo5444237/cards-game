@@ -844,6 +844,45 @@ paths:
                 "404":
                     description: Match not found
 
+    /api/matches/{matchId}/surrender:
+        post:
+            tags: [Matches]
+            summary: Surrender match
+            description: Player forfeits the match. Opponent is declared winner. Match status becomes COMPLETED.
+            security:
+                - bearerAuth: []
+            parameters:
+                - $ref: "#/components/parameters/MatchId"
+                - $ref: "#/components/parameters/CorrelationId"
+            responses:
+                "200":
+                    description: Match surrendered successfully
+                    content:
+                        application/json:
+                            schema:
+                                type: object
+                                properties:
+                                    matchId:
+                                        type: string
+                                        format: uuid
+                                    status:
+                                        type: string
+                                        example: COMPLETED
+                                    winnerId:
+                                        type: string
+                                        format: uuid
+                                    message:
+                                        type: string
+                                        example: Match forfeited. Opponent wins.
+                "401":
+                    $ref: "#/components/responses/Unauthorized"
+                "403":
+                    description: Not a participant in this match
+                "404":
+                    description: Match not found
+                "409":
+                    description: Match is already finished
+
     # ==================== HISTORY SERVICE ====================
     /api/history/matches/{matchId}:
         get:

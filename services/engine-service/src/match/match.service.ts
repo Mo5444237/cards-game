@@ -1,12 +1,15 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CardsService } from '../cards/cards.service';
+import { HistoryClientService } from '../history/history-client.service';
+import { LeaderboardClientService } from '../leaderboard/leaderboard-client.service';
 import { MatchStatus } from '@prisma/client';
 import {
   MatchCreatedDto,
   MatchStartedDto,
   MatchStateDto,
   CreateMatchDto,
+  SurrenderResponseDto,
 } from './dto';
 import {
   MatchNotFoundException,
@@ -21,6 +24,8 @@ export class MatchService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly cardsService: CardsService,
+    private readonly historyClient: HistoryClientService,
+    private readonly leaderboardClient: LeaderboardClientService,
   ) {}
 
   /**
@@ -135,6 +140,7 @@ export class MatchService {
           timeLeftSec: 45,
           timeoutsA: 0,
           timeoutsB: 0,
+          turnStartedAt: new Date(), // Start timer for first pick
         },
       });
 
@@ -242,5 +248,168 @@ export class MatchService {
     }
 
     return match;
+  }
+
+  /**
+   * Surrender match - player forfeits, opponent wins
+   */
+  async surrenderMatch(
+    matchId: string,
+    userId: string,
+    traceId?: string,
+  ): Promise<SurrenderResponseDto> {
+    this.logger.log(
+      `[${traceId}] Player ${userId} surrendering match ${matchId}`,
+    );
+
+    const match = await this.prisma.match.findUnique({
+      where: { id: matchId },
+    });
+
+    if (!match) {
+      throw new MatchNotFoundException(matchId, traceId);
+    }
+
+    // Verify user is a participant
+    if (match.playerAId !== userId && match.playerBId !== userId) {
+      throw new NotMatchParticipantException(matchId, userId, traceId);
+    }
+
+    // Check if match can be surrendered (not already finished)
+    if (
+      match.status === MatchStatus.COMPLETED ||
+      match.status === MatchStatus.FORFEITED ||
+      match.status === MatchStatus.CANCELLED
+    ) {
+      throw new InvalidMatchStateException(matchId, match.status, traceId);
+    }
+
+    // Determine winner (the opponent)
+    const winnerId =
+      match.playerAId === userId ? match.playerBId : match.playerAId;
+    const loserId = userId;
+
+    // Update match status to COMPLETED with winner
+    const updatedMatch = await this.prisma.match.update({
+      where: { id: matchId },
+      data: {
+        status: MatchStatus.COMPLETED,
+        winnerId,
+      },
+    });
+
+    this.logger.log(
+      `[${traceId}] Match ${matchId} surrendered by ${userId}, winner: ${winnerId}`,
+    );
+
+    // Emit match result to Leaderboard service
+    await this.emitMatchResult(
+      matchId,
+      match.playerAId,
+      match.playerBId,
+      winnerId,
+      loserId,
+      traceId,
+    );
+
+    // Emit match summary to History service
+    await this.emitMatchSummary(
+      matchId,
+      match.playerAId,
+      match.playerBId,
+      winnerId,
+      match.scoreA,
+      match.scoreB,
+    );
+
+    return new SurrenderResponseDto({
+      matchId: updatedMatch.id,
+      status: updatedMatch.status,
+      winnerId,
+      message: 'Match forfeited. Opponent wins.',
+    });
+  }
+
+  /**
+   * Emit match result to Leaderboard service
+   */
+  private async emitMatchResult(
+    matchId: string,
+    playerAId: string,
+    playerBId: string,
+    winnerId: string,
+    loserId: string,
+    traceId: string,
+  ): Promise<void> {
+    try {
+      await this.leaderboardClient.emitMatchResult(
+        {
+          matchId,
+          winnerId,
+          loserId,
+          draw: false, // Surrender is never a draw
+        },
+        traceId,
+      );
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to emit match result for match ${matchId}: ${errorMessage}`,
+      );
+    }
+  }
+
+  /**
+   * Emit match summary to History service
+   */
+  private async emitMatchSummary(
+    matchId: string,
+    playerAId: string,
+    playerBId: string,
+    winnerId: string,
+    scoreA: number,
+    scoreB: number,
+  ): Promise<void> {
+    try {
+      const allTurns = await this.prisma.turn.findMany({
+        where: {
+          matchId,
+          outcome: { not: null }, // Only include resolved turns
+        },
+        orderBy: { turnNo: 'asc' },
+      });
+
+      const turns = allTurns.map((turn) => ({
+        matchId: turn.matchId,
+        playerAId,
+        playerBId,
+        turnNo: turn.turnNo,
+        playerACard: turn.cardA || '',
+        playerBCard: turn.cardB || '',
+        outcome: turn.outcome as 'A_WINS' | 'B_WINS' | 'DRAW',
+      }));
+
+      // Generate unique idempotency key for match summary
+      const summaryIdempotencyKey = `${matchId}-surrender-summary`;
+      await this.historyClient.emitMatchSummary(
+        {
+          matchId,
+          playerAId,
+          playerBId,
+          winnerId,
+          scoreA,
+          scoreB,
+          turns,
+        },
+        summaryIdempotencyKey,
+      );
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to emit match summary for match ${matchId}: ${errorMessage}`,
+      );
+    }
   }
 }

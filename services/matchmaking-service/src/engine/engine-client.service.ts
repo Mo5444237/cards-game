@@ -25,6 +25,7 @@ interface StartMatchResponse {
 export class EngineClientService {
   private readonly logger = new Logger(EngineClientService.name);
   private readonly engineUrl: string;
+  private readonly internalSecret: string;
   private readonly maxRetries = 2;
   private readonly retryDelay = 1000; // 1 second
 
@@ -32,9 +33,16 @@ export class EngineClientService {
     private readonly httpService: HttpService,
     private readonly configService: ConfigService,
   ) {
-    this.engineUrl =
-      this.configService.get<string>('ENGINE_SERVICE_URL') ||
-      'http://engine-service:3002/api';
+    this.engineUrl = this.configService.get<string>('ENGINE_SERVICE_URL') || '';
+
+    this.internalSecret =
+      this.configService.get<string>('INTERNAL_ENGINE_SECRET') || '';
+
+    if (!this.internalSecret) {
+      this.logger.warn(
+        'INTERNAL_ENGINE_SECRET not configured - Engine service calls may fail',
+      );
+    }
   }
 
   async createMatch(
@@ -152,8 +160,10 @@ export class EngineClientService {
       headers['Idempotency-Key'] = idempotencyKey;
     }
 
-    // TODO: Add internal JWT for service-to-service auth when implemented
-    // headers['Authorization'] = `Bearer ${internalJwt}`;
+    // Add internal secret for service-to-service authentication
+    if (this.internalSecret) {
+      headers['X-Internal-Secret'] = this.internalSecret;
+    }
 
     return headers;
   }
